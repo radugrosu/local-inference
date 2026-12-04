@@ -1,0 +1,14 @@
+# Shadow prices used by the KPI layer to compute "avoided spend" (SPEC.md §5.11).
+# Gateway events store tokens only; cost is computed downstream from this table, so prices can be
+# corrected and history recomputed. Entries are date-ranged; fill in from the vendor's current
+# price list when the KPI layer is built.
+
+# Which premium model a local alias is compared against.
+[comparison]
+coder = "CHANGEME-premium-model"
+
+# [[prices]]
+# model = "CHANGEME-premium-model"
+# valid_from = 2026-12-01
+# input_usd_per_mtok = 0.0
+# output_usd_per_mtok = 0.0

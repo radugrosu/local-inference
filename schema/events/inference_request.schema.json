@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "platform.inference_request/0.1",
+  "title": "Inference request event (one per gateway request)",
+  "description": "Metadata only: never prompt or completion content. Names follow the OpenTelemetry GenAI semantic conventions where they exist; platform.* attributes are ours. Producer: services/gateway-adapter/litellm/platform_events.py",
+  "type": "object",
+  "required": [
+    "event.name",
+    "platform.schema_version",
+    "gen_ai.operation.name",
+    "gen_ai.request.model",
+    "platform.status",
+    "platform.duration_ms",
+    "platform.user",
+    "platform.team",
+    "platform.node",
+    "platform.model_alias"
+  ],
+  "properties": {
+    "event.name": { "const": "platform.inference_request" },
+    "platform.schema_version": { "type": "string" },
+    "gen_ai.operation.name": { "type": "string" },
+    "gen_ai.request.model": { "type": "string", "description": "Alias requested by the client, e.g. coder" },
+    "gen_ai.response.model": { "type": "string", "description": "Model id reported by the engine" },
+    "gen_ai.usage.input_tokens": { "type": "integer", "minimum": 0 },
+    "gen_ai.usage.output_tokens": { "type": "integer", "minimum": 0 },
+    "platform.status": { "enum": ["ok", "error"] },
+    "error.type": { "type": "string" },
+    "platform.duration_ms": { "type": "integer", "minimum": 0 },
+    "platform.ttft_ms": { "type": "integer", "minimum": 0 },
+    "platform.user": { "type": "string" },
+    "platform.team": { "type": "string" },
+    "platform.tier": { "type": "string" },
+    "platform.profile": { "type": "string" },
+    "platform.node": { "type": "string" },
+    "platform.model_alias": { "type": "string" },
+    "platform.repo": { "type": "string" },
+    "platform.task_class": { "type": "string" },
+    "platform.task_id": { "type": "string", "description": "Phase 2: dispatch task id" },
+    "platform.harness": { "type": "string", "description": "Phase 2: worker harness and version" }
+  },
+  "additionalProperties": false
+}

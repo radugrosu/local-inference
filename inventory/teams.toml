@@ -1,0 +1,9 @@
+# Teams and members. Members are Tailscale login names (as sent in the Tailscale-User-Login header).
+# Later: synced from Entra groups instead of listed here.
+
+[teams.pilot]
+tier = "M"
+profile = "standard"
+members = [
+  # "first.last@example.com",
+]

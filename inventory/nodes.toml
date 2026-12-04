@@ -1,0 +1,27 @@
+# Inference nodes. Budgets are enforced by tools/check_inventory.py (tools/check.sh, CI).
+
+[nodes.mac-a]
+hardware = "Mac Studio, M5 Ultra"
+platform = "aarch64-darwin"
+tier = "M"
+memory_gb = 256
+disk_available_gb = 910
+admin_user = "CHANGEME"          # macOS admin account on Mac A (nix-darwin system.primaryUser)
+tailscale_tag = "tag:ai-node"
+phase = 1                        # 1 = models only, 2 = + worker VMs
+gpu_wired_limit_gb = 232         # macOS GPU memory cap (iogpu.wired_limit_mb); leave room for OS + services
+max_experimental_models = 2      # active models with an exp-* alias
+
+[nodes.mac-a.memory_budget_gb]
+os = 16
+platform_services = 8            # phase 1: native on host; phase 2: platform VM
+workers = 0                      # phase 1: no worker VMs (phase 2: e.g. 36)
+models = 230                     # weights + KV cache of all active models on this node
+
+[nodes.mac-a.disk_budget_gb]
+os = 100
+nix_store = 50
+vms_and_workspaces = 20          # phase 2: ~100-150
+telemetry = 20
+reserve = 50
+models = 600

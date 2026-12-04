@@ -1,0 +1,6 @@
+# Session/caller profiles. POC: one profile.
+
+[profiles.standard]
+description = "Normal (non-local-only) repositories"
+allowed_aliases = ["coder", "coder-next", "exp-*"]   # glob patterns
+max_concurrent_requests_per_user = 4                 # enforced by the policy service (TODO)

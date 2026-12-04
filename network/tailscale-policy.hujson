@@ -1,0 +1,19 @@
+// Tailnet policy intent for the POC (SPEC.md §5.10). Applied in the Tailscale admin console
+// (or via GitOps later); later generated from inventory/. Keep it default-deny.
+{
+  "groups": {
+    "group:pilot": [],                // pilot engineers (Tailscale logins)
+    "group:ai-platform-admins": []
+  },
+  "tagOwners": {
+    "tag:ai-node": ["group:ai-platform-admins"]
+  },
+  "acls": [
+    // Engineers: gateway (443) and Grafana (8443) on inference nodes, nothing else.
+    { "action": "accept", "src": ["group:pilot"], "dst": ["tag:ai-node:443", "tag:ai-node:8443"] }
+  ],
+  "ssh": [
+    // Admins only, with re-authentication.
+    { "action": "check", "src": ["group:ai-platform-admins"], "dst": ["tag:ai-node"], "users": ["autogroup:nonroot"] }
+  ]
+}

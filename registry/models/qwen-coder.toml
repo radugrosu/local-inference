@@ -1,0 +1,21 @@
+# Model registry entry. One file per model. Changes go through a PR (see SPEC.md §5.12).
+#
+# status: draft   -> not deployed, may contain placeholders
+#         active  -> deployed on `node`, must be fully pinned
+#         retired -> kept for history, not deployed
+#
+# TODO: confirm the exact model the demo uses (SPEC.md §14 #3) and pin its revision.
+
+status = "draft"
+node = "mac-a"
+engine = "lmstudio"
+format = "mlx"                                   # mlx | gguf | safetensors (never pickle)
+source = "hf:CHANGEME/Qwen-coder-MLX"            # allow-listed publishers only
+revision = "CHANGEME"                            # exact commit hash, never "main"
+engine_model_id = "CHANGEME"                     # id the engine exposes under /v1/models
+aliases = ["coder"]
+disk_gb = 35
+
+[memory]
+weights_gb = 34
+kv_budget_gb = 24

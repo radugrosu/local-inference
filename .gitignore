@@ -1,0 +1,10 @@
+result
+result-*
+.direnv/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+# decrypted secrets must never be committed
+secrets/*.dec.*
+test-results/

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Inference Blueprint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a one-page engineering proposal shown to colleagues and leadership
+   IDEA an engineering datasheet for a reusable platform product
+   PICTURE the full architecture drawn as three zones (laptop, inference nodes, AWS) with the local path in cobalt
+   COLOUR white ground, black ink, cobalt #1240e0 title strip and local path, pale #eef2ff zones; night #0a0d18
+   TYPE Space Grotesk 600 display + Inter text
+   LAYOUT title strip with the ask and key facts; diagram full width; setup in two columns; phases as three columns; KPI table; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111216,#e9ecf5);--mute:light-dark(#4a4f5c,#a3a9bb);--line:light-dark(#d5d9e4,#2a3046);--zone:light-dark(#eef2ff,#121933);--acc:light-dark(#1240e0,#7d96ff);--accp:light-dark(#dfe6ff,#1a2550);--strip:#1240e0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance}
+h2{font-size:26px;margin-bottom:14px;text-wrap:balance}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 10px}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.strip{background:var(--strip);color:#fff}
+.strip a{color:#fff}
+.lede{font-size:18px;max-width:68ch;margin-top:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:18px;margin-top:26px;border-top:1px solid rgba(255,255,255,.35);padding-top:16px}
+.facts b{display:block;font-family:"Space Grotesk",sans-serif;font-size:20px}
+.facts span{font-size:14px;opacity:.85}
+.note{font-size:13px;color:var(--mute)}
+.strip .note{color:#dfe5ff}
+figure{margin:0}
+.scroll{overflow-x:auto}
+.dia{display:block;width:100%;min-width:880px;height:auto;color:var(--ink)}
+.dia text{font:13px Inter,sans-serif;fill:currentColor}
+.dia .t{font-weight:600}
+.dia .z{font:600 14px "Space Grotesk",sans-serif}
+.dia .s{font-size:12px;fill:var(--mute)}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:80ch}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px}
+.cols section{border-top:2px solid var(--ink);padding-top:12px}
+ul{margin:0;padding-left:1.1em}
+li{margin-bottom:4px}
+code{font-size:14px;background:var(--zone);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.rule{margin-top:24px;border:2px solid var(--acc);padding:14px 18px;border-radius:6px}
+.zoneband{background:var(--zone)}
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:8px}
+.ph{background:var(--bg);border:1px solid var(--line);padding:18px 20px;position:relative}
+.ph+.ph{border-left:0}
+.ph .tag{display:inline-block;font:600 13px Inter,sans-serif;color:#fff;background:var(--acc);padding:2px 10px;border-radius:20px;margin-bottom:10px}
+.ph:nth-child(1) .tag{background:var(--ink);color:var(--bg)}
+.ph h4{font:600 14px Inter,sans-serif;margin:14px 0 4px;color:var(--mute)}
+.ph ul{font-size:15px}
+.sub{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+.sub h4{color:var(--ink)}
+.gate{font-size:14px;margin-top:8px;color:var(--mute)}
+.gate b{color:var(--ink)}
+.arrowrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px;color:var(--mute);margin-bottom:6px}
+.arrowrow span{border-bottom:2px solid var(--acc);padding-bottom:4px;margin-right:12px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td:first-child{font-weight:600;white-space:nowrap}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.phases{grid-template-columns:minmax(0,1fr)}.ph+.ph{border-left:1px solid var(--line);border-top:0}.arrowrow{display:none}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;white-space:normal;text-align:right}.stack td::before{content:attr(data-l);font-weight:600;text-align:left;color:var(--mute)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band strip">
+  <div class="wrap">
+    <h1>Local inference blueprint for engineering teams</h1>
+    <p class="lede">A reusable setup that gives each engineering team local AI models on its own hardware, next to its existing Claude Code or GitHub Copilot seats, with sandboxed agents on AWS and cost and quality tracked as data products. We pilot it in one team, prove it in a beta, then offer it as a standard solution: a team buys its hardware tier and we apply the blueprint.</p>
+    <div class="facts">
+      <div><b>Two agents, two paths</b><span>Claude Code or Copilot for premium models · OpenCode for local models</span></div>
+      <div><b>Any hardware tier</b><span>Mac Studio or DGX Spark, behind one node contract</span></div>
+      <div><b>Measured from day one</b><span>Local KPI store first, then Databricks data products</span></div>
+    </div>
+    <p class="note" style="margin-top:18px">Draft for pilot planning · Working board: <a href="https://claude.ai/artifact/TgMwt2SH1gh4tRCmT8Ynkv">Agentic coding platform whiteboard</a></p>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>One setup: laptop cockpit, local inference nodes, cloud sandboxes</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="dia" viewBox="0 0 1120 520" role="img" aria-label="Architecture: engineer laptops run Claude Code or Copilot against seat-based premium models and OpenCode against on-prem inference nodes over Tailscale; AWS sandbox accounts run the same agents in AgentCore microVMs; telemetry flows to Databricks.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker>
+        </defs>
+        <!-- zones -->
+        <rect x="20" y="40" width="300" height="290" rx="8" fill="var(--zone)"/>
+        <rect x="400" y="40" width="320" height="320" rx="8" fill="var(--zone)"/>
+        <rect x="800" y="40" width="300" height="380" rx="8" fill="var(--zone)"/>
+        <text class="z" x="36" y="64">Engineer laptop · Herdr</text>
+        <text class="z" x="416" y="64">Inference nodes (team-owned)</text>
+        <text class="z" x="816" y="64">AWS</text>
+        <!-- laptop -->
+        <rect x="36" y="90" width="268" height="56" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+        <text class="t" x="50" y="113">Sandbox launcher</text><text class="s" x="50" y="133">starts AgentCore sessions, streams to a pane</text>
+        <rect x="36" y="170" width="268" height="56" rx="6" fill="var(--accp)" stroke="var(--acc)" stroke-width="1.5"/>
+        <text class="t" x="50" y="193">OpenCode pane</text><text class="s" x="50" y="213">local models only</text>
+        <rect x="36" y="250" width="268" height="56" rx="6" fill="var(--bg)" stroke="currentColor" stroke-dasharray="5 4"/>
+        <text class="t" x="50" y="273">Claude Code or Copilot pane</text><text class="s" x="50" y="293">premium models, per-engineer seat</text>
+        <rect x="36" y="440" width="268" height="56" rx="6" fill="var(--bg)" stroke="currentColor" stroke-dasharray="5 4"/>
+        <text class="t" x="50" y="463">Anthropic Enterprise or Copilot</text><text class="s" x="50" y="483">SSO seats and budgets</text>
+        <!-- nodes -->
+        <rect x="420" y="90" width="280" height="56" rx="6" fill="var(--accp)" stroke="var(--acc)" stroke-width="1.5"/>
+        <text class="t" x="434" y="113">DGX Spark · llmster (CUDA)</text><text class="s" x="434" y="133">fast prefill for long agent prompts</text>
+        <rect x="420" y="170" width="280" height="56" rx="6" fill="var(--accp)" stroke="var(--acc)" stroke-width="1.5"/>
+        <text class="t" x="434" y="193">Mac Studio A · LM Studio</text><text class="s" x="434" y="213">always-on coder model</text>
+        <rect x="420" y="280" width="280" height="56" rx="6" fill="var(--accp)" stroke="var(--acc)" stroke-width="1.5"/>
+        <text class="t" x="434" y="303">Mac Studio B · LM Studio</text><text class="s" x="434" y="323">big and experimental models</text>
+        <line x1="560" y1="228" x2="560" y2="278" stroke="currentColor" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+        <text class="s" x="572" y="258">TB5 RDMA · exo</text>
+        <!-- aws -->
+        <rect x="812" y="76" width="276" height="160" rx="6" fill="none" stroke="var(--line)"/>
+        <text class="t" x="824" y="96">Sandbox account (per team)</text>
+        <rect x="824" y="106" width="122" height="56" rx="6" fill="var(--accp)" stroke="var(--acc)" stroke-width="1.5"/>
+        <text class="t" x="834" y="129">microVM</text><text class="s" x="834" y="149">OpenCode</text>
+        <rect x="954" y="106" width="122" height="56" rx="6" fill="var(--bg)" stroke="currentColor" stroke-dasharray="5 4"/>
+        <text class="t" x="964" y="129">microVM</text><text class="s" x="964" y="149">Claude / Copilot CLI</text>
+        <text class="s" x="824" y="190">persistent /mnt/workspace</text>
+        <text class="s" x="824" y="210">network policy per runtime</text>
+        <rect x="812" y="250" width="276" height="160" rx="6" fill="none" stroke="var(--line)"/>
+        <text class="t" x="824" y="270">Platform account</text>
+        <rect x="824" y="282" width="122" height="52" rx="6" fill="var(--bg)" stroke="var(--line)"/><text class="s" x="834" y="313">Identity</text>
+        <rect x="954" y="282" width="122" height="52" rx="6" fill="var(--bg)" stroke="var(--line)"/><text class="s" x="964" y="313">Gateway (MCP)</text>
+        <rect x="824" y="344" width="122" height="52" rx="6" fill="var(--bg)" stroke="var(--line)"/><text class="s" x="834" y="375">Subnet router</text>
+        <rect x="954" y="344" width="122" height="52" rx="6" fill="var(--bg)" stroke="var(--line)"/><text class="s" x="964" y="375">Observability</text>
+        <!-- flows -->
+        <line x1="306" y1="198" x2="418" y2="198" stroke="var(--acc)" stroke-width="2" marker-end="url(#b)"/>
+        <text class="s" x="362" y="190" text-anchor="middle">Tailscale</text>
+        <path d="M170 90V22H1015V74" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#a)"/>
+        <text class="s" x="600" y="16" text-anchor="middle">launch session</text>
+        <path d="M822 134H760V198H702" fill="none" stroke="var(--acc)" stroke-width="2" marker-end="url(#b)"/>
+        <text class="s" x="760" y="226" text-anchor="middle">subnet</text><text class="s" x="760" y="241" text-anchor="middle">router</text>
+        <line x1="170" y1="308" x2="170" y2="438" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+        <text class="s" x="180" y="380">SSO seat</text>
+        <!-- measurement -->
+        <rect x="400" y="448" width="700" height="48" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+        <text x="750" y="477" text-anchor="middle">Telemetry → S3 → Databricks (bronze → silver → gold) → KPI data products → dashboard</text>
+      </svg>
+      </div>
+      <figcaption>Cobalt is the local path: OpenCode on laptops and in sandboxes talks only to team-owned inference nodes over Tailscale. Dashed is the premium path through each engineer's existing seat, or Bedrock inside AWS sandboxes.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band zoneband">
+  <div class="wrap">
+    <h2>How the setup works</h2>
+    <div class="cols">
+      <section>
+        <h3>Laptops keep two agents side by side</h3>
+        <ul>
+          <li>Herdr runs a premium pane (Claude Code or GitHub Copilot) and an OpenCode pane per project.</li>
+          <li>The premium pane uses each engineer's existing SSO seat and budget, unchanged.</li>
+          <li>OpenCode is configured with the team's inference nodes only, so local work can't bill a seat.</li>
+          <li>Agents hand off through git: plan file, worker branch, premium agent reviews the PR.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Inference nodes follow one contract</h3>
+        <ul>
+          <li>OpenAI- and Anthropic-compatible API, published with <code>tailscale serve</code>, tagged <code>tag:ai</code>, API auth on.</li>
+          <li>LM Studio (MLX on Mac, llmster on CUDA) as the default engine; exo across two Mac Studios for the largest models.</li>
+          <li>A metrics exporter feeding the shared telemetry pipeline.</li>
+          <li>Tiers: S = one DGX Spark or Mac Studio Max 128 GB; M = one Mac Studio Ultra 256–512 GB; L = two Ultras over TB5 or two Sparks.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Tailscale is the only way in</h3>
+        <ul>
+          <li>ACLs allow <code>group:engineers</code> and <code>tag:aws-sandbox</code> to reach <code>tag:ai:443</code>, nothing else.</li>
+          <li>Admins get Tailscale SSH; nodes never face the internet.</li>
+          <li>Check early that Tailscale coexists with the corporate VPN client.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>AgentCore runs agents in sandboxes</h3>
+        <ul>
+          <li>One sandbox account per team; each session is an isolated microVM with a persistent workspace.</li>
+          <li>OpenCode sessions reach the team's nodes through a Tailscale subnet router.</li>
+          <li>Claude Code runs on Bedrock (AWS-billed) or Copilot CLI with the team's GitHub access.</li>
+          <li>Identity issues short-lived tokens as the engineer; Gateway shares one MCP tool set.</li>
+        </ul>
+      </section>
+    </div>
+    <div class="rule"><b>One rule:</b> repositories marked local-only use OpenCode and the team's nodes only. No Claude or Copilot pane, and no premium sandbox, ever touches them.</div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Three phases, each with an exit gate</h2>
+    <div class="arrowrow" aria-hidden="true"><span>Prove it works</span><span>Prove it repeats</span><span>Offer it as a product</span></div>
+    <div class="phases">
+      <article class="ph">
+        <span class="tag">Pilot</span>
+        <h3>Our own team, in two steps</h3>
+        <p class="note">Starts with a 4-week baseline of current tool usage and cost</p>
+        <div class="sub">
+          <h4>1a · Local only</h4>
+          <ul>
+            <li>2 × Mac Studio 256 GB plus the existing DGX Spark</li>
+            <li>Herdr, OpenCode and LM Studio on every laptop and node; Tailscale ACLs</li>
+            <li>No sandboxes yet; agents run on laptops</li>
+            <li>KPIs in a local store with a simple dashboard on a node (e.g. Prometheus + Grafana), using the same metric names planned for Databricks</li>
+            <li>Same benchmark suite on every node, from real agent traces</li>
+          </ul>
+          <p class="gate"><b>Move on when</b> local models match premium quality on routine work, latency is acceptable, and there are zero policy breaches.</p>
+        </div>
+        <div class="sub">
+          <h4>1b · Sandboxes and Databricks</h4>
+          <ul>
+            <li>One AgentCore sandbox account: OpenCode via the subnet router, Claude Code on Bedrock</li>
+            <li>Telemetry pipeline into Databricks; backfill the 1a history</li>
+            <li>First KPI data products and dashboard</li>
+          </ul>
+          <p class="gate"><b>Exit when</b> sandboxes run reliably and the payback trend is visible in Databricks.</p>
+        </div>
+      </article>
+      <article class="ph">
+        <span class="tag">Beta</span>
+        <h3>Two or three volunteer teams</h3>
+        <p class="note">Ideally one team per hardware tier</p>
+        <h4>Scope</h4>
+        <ul>
+          <li>Scripted onboarding: laptop config, node setup, ACL templates</li>
+          <li>Claude Code on Bedrock and Copilot option in sandboxes</li>
+          <li>AgentCore Identity and Gateway switched on</li>
+          <li>Data products and the dashboard live for every team</li>
+        </ul>
+        <h4>Exit when</h4>
+        <ul>
+          <li>A new team is onboarded in days, not weeks</li>
+          <li>Ops effort per team stays low and predictable</li>
+          <li>Tier guidance is backed by beta data</li>
+        </ul>
+      </article>
+      <article class="ph">
+        <span class="tag">Full rollout</span>
+        <h3>Offered to every team</h3>
+        <p class="note">Catalog solution with a support model</p>
+        <h4>Scope</h4>
+        <ul>
+          <li>Team picks a tier and procures the hardware</li>
+          <li>We apply the blueprint: node build, MDM profiles, Tailscale policy, sandbox account vending</li>
+          <li>Shared dashboard across all teams and tiers</li>
+          <li>Quarterly review of models and hardware tiers</li>
+        </ul>
+        <h4>Keep watching</h4>
+        <ul>
+          <li>Cost per engineer and payback per team</li>
+          <li>Adoption, quality and policy breaches</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band zoneband">
+  <div class="wrap">
+    <h2>KPIs: local store in pilot 1a, Databricks data products from 1b</h2>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>KPI</th><th>Group</th><th>What it shows</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Cost per engineer / month</td><td>Cost</td><td>Hardware over 36 months, power, ops, seats and tokens, divided by active engineers</td><td>Finance, seat billing, Bedrock costs</td></tr>
+        <tr><td>Avoided spend</td><td>Cost</td><td>Local tokens × price of the paid model they replace</td><td>Node metrics</td></tr>
+        <tr><td>Payback period</td><td>Cost</td><td>Months until avoided spend covers the hardware</td><td>Cost data product</td></tr>
+        <tr><td>Utilization</td><td>Cost</td><td>Tokens per day and busy share per node</td><td>Node metrics</td></tr>
+        <tr><td>Local share by task</td><td>Engineering</td><td>Routine work (tests, refactors, docs) moved to local models</td><td>Node metrics, git labels</td></tr>
+        <tr><td>Quality vs premium</td><td>Engineering</td><td>First-pass tests and PR rework, local vs Claude/Copilot</td><td>Git and CI</td></tr>
+        <tr><td>Latency under load</td><td>Engineering</td><td>Time to first token p50/p95, queue wait</td><td>Node metrics</td></tr>
+        <tr><td>Adoption</td><td>Engineering</td><td>Weekly active engineers per tool and per sandbox</td><td>All sources</td></tr>
+        <tr><td>Time to onboard</td><td>Blueprint</td><td>Hardware delivered to first local request</td><td>Onboarding log</td></tr>
+        <tr><td>Ops effort</td><td>Blueprint</td><td>Hours per team per month</td><td>Ops tickets</td></tr>
+        <tr><td>Policy breaches</td><td>Blueprint</td><td>Local-only repos touched by Claude/Copilot (target 0)</td><td>Git, AgentCore logs</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note" style="margin-top:12px">Every metric carries the team and hardware tier, so the dashboard can show which tier fits which workload.</p>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">Open items for the pilot: confirm Tailscale alongside the corporate VPN, agree the Bedrock budget for sandboxes, and choose the coder models for each node. Working board: <a href="https://claude.ai/artifact/TgMwt2SH1gh4tRCmT8Ynkv">Agentic coding platform whiteboard</a>.</div>
+</footer>
+
+</body>
+</html>
