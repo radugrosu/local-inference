@@ -133,6 +133,10 @@ if [ "$MODE" = all ]; then
     elevate "activating the $NODE configuration"
     sudo "$DR" switch --flake "$FLAKE#$NODE" 2>&1 | tee "$OUT/deploy.log" \
       || die "activation failed, see ${OUT#$REPO/}/deploy.log"
+    # nix-darwin reloads a job only when its plist changed, so a one-shot model-fetch that failed
+    # (or was interrupted) would stay failed. It skips verified models; without -k a running
+    # download is left alone.
+    sudo launchctl kickstart system/org.nixos.model-fetch || info "could not start model-fetch"
     unelevate
   fi
 fi
@@ -152,8 +156,11 @@ while read -r name port id <&3; do
   info "$name: waiting for download + verification + load (Ctrl-C is safe; re-run: provision.sh verify)"
   last=""
   until curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1; do
-    line=$(tail -n 1 /var/log/aiplatform/model-fetch.log 2>/dev/null | cut -c1-120)
-    size=$(du -sh "/var/lib/aiplatform/models/$name" 2>/dev/null | cut -f1)
+    # Progress is best effort: the log may not exist yet and the state dir is not readable by you;
+    # under set -e + pipefail an unguarded failure here would end the script silently.
+    line=$(tail -n 1 /var/log/aiplatform/model-fetch.log 2>/dev/null | cut -c1-120 || true)
+    size=$(du -sh "/var/lib/aiplatform/models/$name" 2>/dev/null | cut -f1 || true)
+    [ -n "$size" ] || size=$(sudo -n du -sh "/var/lib/aiplatform/models/$name" 2>/dev/null | cut -f1 || true)
     [ "$line $size" != "$last" ] && info "  [$(date +%H:%M)] ${size:-0} on disk | ${line:-model-fetch not started}"
     last="$line $size"
     grep -q "$name: FAILED" /var/log/aiplatform/model-fetch.log 2>/dev/null && die "model-fetch failed for $name (see /var/log/aiplatform/model-fetch.log)"
@@ -182,7 +189,7 @@ while read -r name port id <&3; do
   [ -z "$hits" ] && info "$name: no prompt content at rest PASS ($scope)" || info "$name: prompt content found in: $hits FAIL"
 done 3<<<"$EPS"
 
-{ memory_pressure | tail -1; sysctl iogpu.wired_limit_mb; ps -axo rss,comm | sort -rn | head -5; } > "$OUT/memory.txt" 2>&1
+{ memory_pressure | tail -1; sysctl iogpu.wired_limit_mb; ps -axo rss,comm | sort -rn | head -5; } > "$OUT/memory.txt" 2>&1 || true
 info "$(head -1 "$OUT/memory.txt")"
 
 # ------------------------------------------------------------------ after
