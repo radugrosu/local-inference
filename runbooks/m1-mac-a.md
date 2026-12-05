@@ -5,10 +5,9 @@ Goal: Mac A runs the platform from this repo. The only manual install is Nix; ev
 comes from `provisioning/nix`. Results go to `test-results/` (git-ignored: device identifiers).
 
 ## 0. Get the current repo onto Mac A
-On the laptop, after committing: `git -C ~/work/local_inference bundle create ~/local_inference.bundle --all`,
-copy it to Mac A, then on Mac A:
+The repo lives on GitHub (`origin`). On Mac A:
 ```bash
-cd ~/work/local_inference && git pull ~/Downloads/local_inference.bundle main
+cd ~/work/local_inference && git pull
 mkdir -p test-results
 ```
 
