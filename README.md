@@ -43,8 +43,9 @@ NODE_BASE_URL=http://127.0.0.1:8100/v1 NODE_MODEL=<engine_model_id> \
 ```
 
 ## First-time setup of Mac A (M1)
-See `runbooks/m1-mac-a.md`: install Nix (the only manual install), set one model `active`, deploy;
-the engine, model download and verification, gateway and telemetry all come from the configuration.
+On Mac A: `git pull && provisioning/nix/provision.sh`. One re-runnable command installs Nix if
+missing, checks, deploys, waits for the model to download and serve, and verifies. Details in
+`runbooks/m1-mac-a.md`.
 
 ## Status
 Skeleton (M0). Python parts are unit-tested. The Mac A nix-darwin configuration evaluates and builds

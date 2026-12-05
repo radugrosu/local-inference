@@ -11,6 +11,7 @@ Implements `../README.md` with nix-darwin. Everything Nix-specific lives in this
 | `hosts/test-laptop/` | Test-only config for the MDM coexistence test (SPEC §14 #12) |
 | `modules/darwin/` | base, tailscale, model-fetch, engine-llama-server, policy service, gateway, telemetry |
 | `pkgs/llama-cpp.nix` | llama.cpp pinned independently of nixpkgs (bump instructions inside) |
+| `provision.sh` | **Provision a node end to end** (install Nix, check, deploy, verify); see `runbooks/m1-mac-a.md` |
 | `update-inputs.sh` | Bump nixpkgs / nix-darwin without the GitHub API (rate-limited egress IP) |
 | `tests/nix-mdm-test.sh` | Functional test of Nix on a managed Mac |
 

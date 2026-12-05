@@ -1,87 +1,52 @@
 # M1: first bring-up of Mac A
 
-Goal: Mac A runs the platform from this repo. The only manual install is Nix; everything else
-(llama.cpp, model download + verification, gateway, policy service, telemetry, Tailscale daemon)
-comes from `provisioning/nix`. Results go to `test-results/` (git-ignored: device identifiers).
+Mac A runs the platform from this repo. One command does everything; it is safe to re-run.
 
-## 0. Get the current repo onto Mac A
-The repo lives on GitHub (`origin`). On Mac A:
 ```bash
 cd ~/work/local_inference && git pull
-mkdir -p test-results
+provisioning/nix/provision.sh
 ```
 
-## 1. Baseline (no privileges)
-```bash
-tools/mdm-probe.sh > test-results/mac-a-probe-before.txt 2>&1
-{ sw_vers; system_profiler SPHardwareDataType | grep -E 'Chip|Memory|Model Name'; df -h /; } \
-  > test-results/mac-a-hardware.txt 2>&1
-ls -d /nix ~/.lmstudio 2>&1 | tee test-results/mac-a-preexisting.txt   # expect: neither exists
-JAMF0=$(wc -l < /var/log/jamf.log)
-```
+Root is needed only for two short steps: the Nix install (skipped when Nix is present) and
+activating the built configuration. Admin comes from the Privileges app, and only you can grant it.
+You don't need it when you start: the long parts (build, 168 GB download, verification) run as you.
+Before a root step, if you're admin, the script extends it (`PrivilegesCLI --add`) and asks for your
+sudo password. If you're not, it beeps, asks you to get admin in Privileges, and continues as soon
+as you have it. With `--yes` it stops instead, and a re-run resumes. Be at the machine when the
+build finishes. It also asks once before turning the machine into node `mac-a`. In order:
+1. **preflight**: the repo is clean and at `origin/main`; baseline MDM probe
+2. **nix**: installs Determinate Nix if missing, then runs the Nix-under-MDM functional test
+3. **stack checks**: `tools/check.sh`
+4. **deploy**: builds the configuration as you (first time compiles llama.cpp and Grafana: slow),
+   then `sudo darwin-rebuild switch` activates it (nix-darwin moves `/etc/zshrc` etc. aside as
+   `*.before-nix-darwin`, which is expected)
+5. **verify**: waits for each active model to download (168 GB for Flash-Next), verify and serve,
+   then runs the node contract, the no-prompt-at-rest canary (SPEC §6) and a memory snapshot.
+   The canary scans the files you can read. For every file: `sudo -v && provisioning/nix/provision.sh verify`.
+   Ctrl-C during the wait is safe; resume with `provisioning/nix/provision.sh verify`
+6. **after-state**: MDM probe again, and Jamf events seen during the run
 
-## 2. Install Nix (elevated privileges)
-```bash
-curl -fsSL https://install.determinate.systems/nix | sh -s -- install 2>&1 | tee test-results/mac-a-nix-install.log
-```
-New terminal, then:
-```bash
-cd ~/work/local_inference
-provisioning/nix/tests/nix-mdm-test.sh 2>&1 | tee test-results/mac-a-nix-mdm-test.txt   # laptop: 10/10
-```
+Results go to `test-results/mac-a-<timestamp>/` (git-ignored: device identifiers). Bring the folder
+back to the laptop.
 
-## 3. Model
-`qwen3.8-flash-next-q6k` (alias `coder`) is already `active` in the registry. One model at a time:
-both candidates together exceed the memory budget, and the build refuses that. To switch to Qwen4
-later, set Flash-Next to `draft` and Qwen4 to `active`, commit, deploy.
+Options: `--dry-run` (shows what would happen and stops before deploy), `--yes` (no prompt),
+`--allow-dirty`, `--node <name>`.
 
-## 4. Deploy (elevated privileges)
-First time (darwin-rebuild is not installed yet):
-```bash
-sudo /nix/var/nix/profiles/default/bin/nix run --inputs-from ./provisioning/nix \
-  nix-darwin#darwin-rebuild -- switch --flake ./provisioning/nix#mac-a 2>&1 | tee test-results/mac-a-deploy-1.log
-```
-Afterwards: `sudo darwin-rebuild switch --flake ./provisioning/nix#mac-a`. The first build compiles
-llama.cpp and Grafana from source (no cached darwin binaries): expect a while.
-nix-darwin moves `/etc/zshrc` etc. aside as `*.before-nix-darwin` (seen on the laptop; expected).
+Which model is served comes from the registry: `qwen3.8-flash-next-q6k` (alias `coder`) is
+`active`. Only one candidate fits at a time, and the build refuses a config over the memory budget.
+To switch to Qwen4: set Flash-Next to `draft` and Qwen4 to `active`, commit and push, then re-run
+the command on Mac A.
 
-## 5. Watch it come up
-```bash
-sudo launchctl list | grep org.nixos                   # all jobs loaded
-tail -f /var/log/aiplatform/model-fetch.log            # 168 GB download, then "verifying", then "ok"
-tail -f /var/log/aiplatform/engine-qwen3.8-flash-next-q6k.log   # starts once the stamp exists
-```
-The engine job waits (checks every 30 s) until the download is verified. A failed verification
-leaves the model unserved; re-run with `sudo launchctl kickstart -k system/org.nixos.model-fetch`.
+Not covered yet: the gateway on port 4000 needs a pilot team member in `inventory/teams.toml` and
+Tailscale.
 
-## 6. Verify
-```bash
-PY() { nix run --inputs-from ./provisioning/nix nixpkgs#python3 -- "$@"; }
-NODE_BASE_URL=http://127.0.0.1:8100/v1 NODE_MODEL=qwen3.8-flash-next-q6k \
-  PY -m unittest contracts/node/test_node_contract.py -v 2>&1 | tee test-results/mac-a-node-contract.txt
-{ memory_pressure | tail -1; ps -axo rss,comm | sort -rn | head -5; sysctl iogpu.wired_limit_mb; } \
-  > test-results/mac-a-memory.txt
-```
-No prompt content at rest (SPEC §6):
-```bash
-C="CANARY-$(uuidgen)"
-curl -s http://127.0.0.1:8100/v1/chat/completions -H 'Content-Type: application/json' -d \
- "{\"model\":\"x\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\"Repeat: $C\"}]}" > /dev/null
-sudo grep -rl "$C" /var/log/aiplatform /var/lib/aiplatform --exclude-dir=models \
-  | tee test-results/mac-a-canary.txt                  # must be empty
-```
-Gateway (port 4000) needs a pilot team member in `inventory/teams.toml` and Tailscale; next step.
-
-## 7. After-state
-```bash
-tools/mdm-probe.sh > test-results/mac-a-probe-after.txt 2>&1
-tail -n +"$((JAMF0 + 1))" /var/log/jamf.log | grep -iE 'restricted|blocked|kill|nix|llama' \
-  > test-results/mac-a-jamf-during.txt; wc -l < test-results/mac-a-jamf-during.txt
-```
-Bring `test-results/` back to the laptop.
+## When something fails
+- Model download or verification: `/var/log/aiplatform/model-fetch.log`; retry with
+  `sudo launchctl kickstart -k system/org.nixos.model-fetch`
+- Engine: `/var/log/aiplatform/engine-<model>.log`
 
 ## Undo
-- Previous configuration: `sudo darwin-rebuild switch --rollback`.
-- nix-darwin entirely: `sudo nix run --inputs-from ./provisioning/nix nix-darwin#darwin-uninstaller`.
-- Model weights: `sudo rm -rf /var/lib/aiplatform/models/<model>`.
-- Nix: `/nix/nix-installer uninstall` (elevated).
+- Previous configuration: `sudo darwin-rebuild switch --rollback`
+- nix-darwin entirely: `sudo nix run --inputs-from ./provisioning/nix nix-darwin#darwin-uninstaller`
+- Model weights: `sudo rm -rf /var/lib/aiplatform/models/<model>`
+- Nix: `/nix/nix-installer uninstall` (elevated)
