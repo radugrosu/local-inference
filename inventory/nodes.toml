@@ -6,7 +6,6 @@ platform = "aarch64-darwin"
 tier = "M"
 memory_gb = 256
 disk_available_gb = 910
-admin_user = "CHANGEME"          # macOS admin account on Mac A (nix-darwin system.primaryUser)
 tailscale_tag = "tag:ai-node"
 phase = 1                        # 1 = models only, 2 = + worker VMs
 gpu_wired_limit_gb = 232         # macOS GPU memory cap (iogpu.wired_limit_mb); leave room for OS + services

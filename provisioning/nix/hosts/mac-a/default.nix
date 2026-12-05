@@ -4,7 +4,8 @@
   imports = [
     ../../modules/darwin/base.nix
     ../../modules/darwin/tailscale.nix
-    ../../modules/darwin/engine-lmstudio.nix
+    ../../modules/darwin/model-fetch.nix
+    ../../modules/darwin/engine-llama-server.nix
     ../../modules/darwin/policy-service.nix
     ../../modules/darwin/gateway-litellm.nix
     ../../modules/darwin/telemetry.nix

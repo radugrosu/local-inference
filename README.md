@@ -13,6 +13,7 @@ change a file, open a PR, CI checks it, deploy from `main`.
 | `inventory/` | Nodes (hardware, budgets), teams (members), profiles (allowed aliases) |
 | `registry/models/` | One TOML file per model: pinned source, memory/disk, aliases |
 | `registry/mcp/` | MCP servers (empty in the POC) |
+| `services/model-fetch/` | Downloads active models at their pinned revision and verifies every file |
 | `services/policy-service/` | Allow/deny + attribution tags for the gateway (Python, stdlib) |
 | `services/gateway-adapter/litellm/` | The only LiteLLM-specific code: hook + event encoding |
 | `services/dispatch/`, `images/` | Phase 2 placeholders |
@@ -21,6 +22,7 @@ change a file, open a PR, CI checks it, deploy from `main`.
 | `network/` | Tailnet policy intent |
 | `laptop/` | Phase 1 laptop integration (delegation mechanism still open) |
 | `tools/` | Inventory/budget validator, `check.sh`, MDM probe |
+| `runbooks/` | Hands-on procedures, e.g. `m1-mac-a.md` (first bring-up of Mac A) |
 | `provisioning/` | Provisioner contract + one folder per approach; `provisioning/nix/` is current |
 
 The stack does not depend on how it is provisioned. Provisioning reads only the files it declares
@@ -36,17 +38,13 @@ tools/check.sh
 sudo darwin-rebuild switch --flake ./provisioning/nix#mac-a
 
 # Node contract tests (on Mac A)
-NODE_BASE_URL=http://127.0.0.1:1234/v1 NODE_MODEL=<engine_model_id> \
+NODE_BASE_URL=http://127.0.0.1:8100/v1 NODE_MODEL=<engine_model_id> \
   python3 -m unittest contracts/node/test_node_contract.py -v
 ```
 
 ## First-time setup of Mac A (M1)
-1. Install Nix with the Determinate installer (tested under our MDM, SPEC §14 #12).
-2. Install LM Studio for the admin user; confirm the headless server command
-   (`provisioning/nix/modules/darwin/engine-lmstudio.nix`).
-3. Set `admin_user` in `inventory/nodes.toml`, pin the first model in `registry/models/`, set it `active`.
-4. Deploy (above), then `tailscale up` and apply `network/tailscale-policy.hujson`.
-5. Run the node contract tests.
+See `runbooks/m1-mac-a.md`: install Nix (the only manual install), set one model `active`, deploy;
+the engine, model download and verification, gateway and telemetry all come from the configuration.
 
 ## Status
 Skeleton (M0). Python parts are unit-tested. The Mac A nix-darwin configuration evaluates and builds

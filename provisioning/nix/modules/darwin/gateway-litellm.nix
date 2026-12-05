@@ -1,24 +1,23 @@
 # LLM gateway: LiteLLM proxy (SPEC.md §5.4). Local models only: the model list is generated from
 # active registry entries on this node and points at the local engine. No premium providers, ever.
-{ config, lib, pkgs, inventory, sources, nodeName, ... }:
+{ config, lib, pkgs, sources, ... }:
 let
   cfg = config.platform.gateway;
   engine = config.platform.engine;
 
-  activeModels = lib.filterAttrs (_: m: m.status == "active" && m.node == nodeName) inventory.models;
-
+  # One entry per alias of every served model, pointing at that model's own engine endpoint.
   modelList = lib.concatLists (
     lib.mapAttrsToList (
-      _: m:
+      _: e:
       map (alias: {
         model_name = alias;
         litellm_params = {
-          model = "openai/${m.engine_model_id}";
-          api_base = "http://${engine.bind}:${toString engine.port}/v1";
+          model = "openai/${e.id}";
+          api_base = "http://${engine.bind}:${toString e.port}/v1";
           api_key = "unused";
         };
-      }) m.aliases
-    ) activeModels
+      }) e.aliases
+    ) engine.endpoints
   );
 
   # YAML is a superset of JSON, so builtins.toJSON produces a valid LiteLLM config.

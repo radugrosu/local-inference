@@ -11,7 +11,6 @@ BASE = {
         "n1": {
             "memory_gb": 256,
             "disk_available_gb": 900,
-            "admin_user": "admin",
             "max_experimental_models": 1,
             "memory_budget_gb": {"os": 16, "models": 200},
             "disk_budget_gb": {"os": 100, "models": 500},
@@ -31,6 +30,7 @@ BASE = {
             "aliases": ["coder"],
             "disk_gb": 40,
             "memory": {"weights_gb": 40, "kv_budget_gb": 20},
+            "license": "apache-2.0",
         }
     },
 }
@@ -89,6 +89,24 @@ class ValidateTest(unittest.TestCase):
         inv = copy.deepcopy(BASE)
         inv["teams"]["t"]["profile"] = "nope"
         self.assertTrue(any("unknown profile" in e for e in errors_of(inv)))
+
+
+class LicenseAndFiles(unittest.TestCase):
+    def test_active_model_needs_license(self):
+        inv = copy.deepcopy(BASE)
+        del inv["models"]["m1"]["license"]
+        self.assertTrue(any("license missing" in e for e in errors_of(inv)))
+
+    def test_active_gguf_needs_include(self):
+        inv = copy.deepcopy(BASE)
+        inv["models"]["m1"]["format"] = "gguf"
+        self.assertTrue(any("include" in e for e in errors_of(inv)))
+        inv["models"]["m1"]["include"] = ["model-Q8_0*.gguf"]
+        self.assertTrue(any("model_file" in e for e in errors_of(inv)))
+        inv["models"]["m1"]["model_file"] = "other.gguf"
+        self.assertTrue(any("not covered" in e for e in errors_of(inv)))
+        inv["models"]["m1"]["model_file"] = "model-Q8_0-00001-of-00002.gguf"
+        self.assertEqual(errors_of(inv), [])
 
 
 if __name__ == "__main__":

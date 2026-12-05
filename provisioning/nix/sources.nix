@@ -17,6 +17,10 @@ in
     root = repo + "/services/policy-service";
     fileset = repo + "/services/policy-service/policy_service";
   };
+  modelFetch = fs.toSource {
+    root = repo + "/services/model-fetch";
+    fileset = repo + "/services/model-fetch/model_fetch";
+  };
   gatewayAdapter = fs.toSource {
     root = repo + "/services/gateway-adapter/litellm";
     fileset = fs.unions [

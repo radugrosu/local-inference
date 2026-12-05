@@ -17,7 +17,7 @@ in
   config = {
     nixpkgs.hostPlatform = node.platform;
     system.stateVersion = 6;
-    system.primaryUser = node.admin_user;
+    # No system.primaryUser: nothing here is per-user; services run as the service account.
 
     # Nix is installed with the Determinate installer (tested under Maersk MDM, SPEC §14 #12).
     # Determinate manages its own daemon and nix.conf, so nix-darwin must not manage Nix.
@@ -61,7 +61,7 @@ in
     };
 
     system.activationScripts.postActivation.text = lib.mkAfter ''
-      mkdir -p ${config.platform.stateDir}/{events,prometheus,grafana} ${config.platform.logDir}
+      mkdir -p ${config.platform.stateDir}/{events,prometheus,grafana,models,hf-home} ${config.platform.logDir}
       chown -R ${svcUser}:${svcUser} ${config.platform.stateDir} ${config.platform.logDir}
     '';
   };

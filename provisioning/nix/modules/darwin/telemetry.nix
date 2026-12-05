@@ -1,6 +1,6 @@
 # Telemetry (SPEC.md §5.11): OTel Collector as the single intake, raw events as rotated JSONL
 # (source of truth), Prometheus for metrics, Grafana behind `tailscale serve` with Tailscale identity.
-# TODO(M2): engine metrics exporter for LM Studio; event -> metric aggregation for dashboards
+# TODO(M2): event -> metric aggregation for dashboards (engine metrics: llama-server --metrics, scraped below)
 # (OTel count/sum connectors or a small aggregator).
 { config, lib, pkgs, ... }:
 let
@@ -32,6 +32,13 @@ let
       { job_name = "otelcol"; static_configs = [ { targets = [ "127.0.0.1:8889" ]; } ]; }
       { job_name = "node"; static_configs = [ { targets = [ "127.0.0.1:9100" ]; } ]; }
       { job_name = "prometheus"; static_configs = [ { targets = [ "127.0.0.1:9090" ]; } ]; }
+      {
+        job_name = "llama-server"; # llama-server --metrics: tokens/s, queue, KV usage per model
+        static_configs = lib.mapAttrsToList (name: e: {
+          targets = [ "${config.platform.engine.bind}:${toString e.port}" ];
+          labels = { model = name; model_id = e.id; };
+        }) config.platform.engine.endpoints;
+      }
     ];
   });
 

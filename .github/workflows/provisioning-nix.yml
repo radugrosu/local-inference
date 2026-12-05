@@ -9,6 +9,7 @@ on:
       - "registry/models/**"
       - "services/policy-service/policy_service/**"
       - "services/gateway-adapter/litellm/**"
+      - "services/model-fetch/model_fetch/**"
       - ".github/workflows/provisioning-nix.yml"
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - "registry/models/**"
       - "services/policy-service/policy_service/**"
       - "services/gateway-adapter/litellm/**"
+      - "services/model-fetch/model_fetch/**"
       - ".github/workflows/provisioning-nix.yml"
 
 jobs:

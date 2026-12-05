@@ -1,0 +1,26 @@
+# Candidate for `coder` (SPEC §14 #3). Chosen 2026-12-04 on public benchmarks: strongest of the
+# candidates on independent coding evals (Artificial Analysis: Terminal-Bench 4.1 24.2%,
+# FrontierCode-AA 2.0 27.1%). Verbose and slow per task. 176B total (125B + 51B n-gram embedding),
+# 6B active; hybrid attention (36 linear + 12 full layers, 2 KV heads): ~24 KB KV per token.
+
+status = "active"
+node = "mac-a"
+engine = "llama-server"
+format = "gguf"
+source = "hf:lmstudio-community/Qwen3.8-Flash-Next-GGUF"
+revision = "158fc825df3eaa6c22d3c57a5927a5adf1c7cda7"
+include = ["Qwen3.8-Flash-Next-Q6_K*.gguf"]    # 5 split files, 167.6 GB; vision projector not needed
+model_file = "Qwen3.8-Flash-Next-Q6_K-00001-of-00005.gguf"   # llama-server loads the other splits itself
+engine_model_id = "qwen3.8-flash-next-q6k"
+aliases = ["coder"]
+license = "qwen-community-1.0"                   # internal use OK; MaaS / AI Work Assistant business needs a Qwen licence → sign-off pending
+upstream = "hf:Qwen/Qwen3.8-Flash-Next@812d96e10a0dd82b69d749e68693698cf6c36daa"
+disk_gb = 168
+
+[memory]
+weights_gb = 168
+kv_budget_gb = 13                                # 4 parallel × 128k tokens × ~24 KB (+ linear-attention state); measure on Mac A
+
+[load]
+context_length = 131072
+parallel = 4

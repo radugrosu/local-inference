@@ -1,0 +1,28 @@
+# Candidate, experimental (`exp-qwen4`). Released 2026-12-03: expect engine and quant fixes in the
+# first weeks; this build is ggml-org's re-upload after the llama.cpp v1.1.1 fix (needs llama.cpp
+# >= v1.1.1). Independent evals (Artificial Analysis): faster (15.6 vs 29.1 min per task) and far
+# fewer hallucinations (non-hallucination 79.6% vs 53.2%) than Qwen3.8-Flash-Next, weaker on coding
+# (Terminal-Bench 4.1 21.2%, FrontierCode-AA 2.0 16.1%). 35B (+20B n-gram, +2B MTP), 3B active.
+
+status = "draft"
+node = "mac-a"
+engine = "llama-server"
+format = "gguf"
+source = "hf:ggml-org/Qwen4-35B-A3B-GGUF"
+revision = "06c1bf24df22f0045948928730f4ac8169a81f30"
+include = ["Qwen4-35B-A3B-Q8_0*.gguf", "mtp-Qwen4-35B-A3B-Q8_0.gguf"]   # 49.0 GB + 2.0 GB MTP draft
+model_file = "Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"
+draft_file = "mtp-Qwen4-35B-A3B-Q8_0.gguf"      # MTP speculative decoding (llama-server --spec-type draft-mtp)
+engine_model_id = "qwen4-35b-a3b-q8"
+aliases = ["exp-qwen4"]
+license = "apache-2.0"
+upstream = "hf:Qwen/Qwen4-35B-A3B@849378c8db0d4537b7c6731738147378729d8920"
+disk_gb = 51
+
+[memory]
+weights_gb = 51
+kv_budget_gb = 6                                 # 4 parallel × 128k × ~20 KB (+ linear-attention state); measure on Mac A
+
+[load]
+context_length = 131072
+parallel = 4

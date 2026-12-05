@@ -9,3 +9,4 @@ PY="${PYTHON:-python3}"
 "$PY" -m unittest discover -s tools -p 'test_*.py'
 "$PY" -m unittest discover -s services/policy-service -p 'test_*.py'
 "$PY" -m unittest discover -s services/gateway-adapter -p 'test_*.py'
+"$PY" -m unittest discover -s services/model-fetch -p 'test_*.py'

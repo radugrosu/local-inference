@@ -89,7 +89,7 @@ POC part 1 runs in two phases: [D]
  Engineer laptop                                        Mac Studio A
 ┌───────────────────────────────┐   tailnet    ┌──────────────────────────────────────────────────────────┐
 │ Claude Code / Copilot         │──────────────│ macOS host (nix-darwin)                                  │
-│  └─ dispatch MCP server (stdio)│  HTTPS + git │   LM Studio headless (llmster, MLX)   ← Metal GPU         │
+│  └─ dispatch MCP server (stdio)│  HTTPS + git │   llama-server per model (llama.cpp)  ← Metal GPU         │
 │      ├─ dispatch API calls ────┼─────────────►│   Tailscale (tag:ai-node) + `tailscale serve`            │
 │      └─ git push base / fetch  │              │   pf firewall · VM runtime · node exporter                │
 │         result (engineer's git)│              │                                                          │
@@ -125,13 +125,23 @@ Each component lists: responsibility · contract · POC choice · alternatives.
   `/v1/models`), exposes health and Prometheus metrics, listens only on internal interfaces. [B]
 
 ### 5.2 Inference engine
-- **POC choice:** **LM Studio headless (`llmster`) with the MLX engine.** Free for commercial use; same
-  engine as the demo. [B]
-- **Alternatives behind the same contract:** llama.cpp `llama-server`, `mlx-lm` server.
+- **POC choice:** **llama.cpp `llama-server`** (GGUF, Metal), one process per active model, every
+  setting a command-line flag declared by provisioning; version pinned independently of nixpkgs. [B]
+  LM Studio was dropped on 2026-12-04: tested on a laptop, its prompt logging and JIT loading can only be
+  switched off by editing an undocumented internal file of the running daemon (no CLI or documented
+  setting), and the values did not reliably persist. It wraps the same open engines (llama.cpp, MLX),
+  so nothing it adds is needed on a config-driven node.
+- **Alternatives behind the same contract:** `mlx_lm.server` (MLX; multi-user serving to be tested),
+  vLLM/SGLang (Linux/CUDA only).
+- **Model weights** live outside the Nix store (`/var/lib/aiplatform/models/<model>/`): a fetch job
+  downloads each active model at its pinned revision (`hf download --revision --include`), verifies
+  every file (size + sha256) and only then marks it servable. Engines serve any model name they are
+  sent; only the gateway enforces aliases.
 - **Rules:** binds to localhost (phase 1) / the VM bridge interface (phase 2), never to the tailnet or
   all interfaces. LM Link is **not** enabled on Mac A. [D]
 - **Inference queueing** (concurrent requests per loaded model) is the engine's responsibility.
-- **Initial model:** the Qwen coder model used in the demo (MLX build), exposed as alias `coder`. [O]
+- **Initial models (candidates, 2026-12-04):** Qwen3.8-Flash-Next Q6_K as `coder`, Qwen4-35B-A3B Q8_0
+  as `exp-qwen4`; chosen on public benchmarks (§14 #3). Not both active at once (238 > 230 GB). [O]
 
 ### 5.3 Platform services placement
 - **Phase 1 (only trusted callers — engineers via tailnet):** gateway, policy service, dispatch
@@ -425,7 +435,7 @@ Both budgets are enforced by CI checks on the inventory and model registry.
 | # | Milestone | Done when |
 |---|---|---|
 | **M0** | **Prep** — config repo skeleton; premium usage baseline started (Claude Code OTel / Copilot metrics); answer the demo-mechanism question | Repo exists, baseline data flowing |
-| **M1** | **Node + engine** — nix-darwin host config, LM Studio headless, model registry with `coder`, Tailscale + ACL, exporters | `coder` answers over localhost; host rebuilt from the flake on a clean checkout |
+| **M1** | **Node + engine** — nix-darwin host config, llama-server + model fetch, model registry with `coder`, Tailscale + ACL, exporters | `coder` answers over localhost; host rebuilt from the flake on a clean checkout |
 | **M2** | **Gateway, policy, telemetry** — gateway (native), policy service, `tailscale serve`, OTel Collector, Prometheus, Grafana v0 | Engineer calls `gw.<tailnet>` with no API key; request appears in Grafana with correct user tag; engine unreachable from the tailnet |
 | **M3** | **Laptop integration** — delegation mechanism chosen, laptop package v0 (Claude Code first, then Copilot), attribution headers | Claude Code on a pilot laptop delegates a subtask to `coder` via the gateway; it shows in Grafana with user and repo tags |
 | **M4** | **Phase 1 pilot use** — daily use by the team, KPI review, runbook | Phase-1 exit criteria met (§14) |
@@ -446,7 +456,7 @@ Both budgets are enforced by CI checks on the inventory and model registry.
 - Laptops run Claude Code or Copilot only; OpenCode is a worker harness inside sandboxes.
 - Premium agent is the launcher via a dispatch MCP tool; local workers run in VMs on the node.
 - Prometheus/Grafana run in the platform services, not on an inference node.
-- Engines: LM Studio headless as the starting engine, swappable; LM Link not used.
+- Engines: llama-server as the starting engine (LM Studio evaluated and dropped), swappable; LM Link not used.
 - Provisioning with Nix instead of scripts/MDM profiles alone.
 - Local-only repositories are out of scope for this workflow.
 
@@ -477,7 +487,7 @@ workflow · multi-team packaging and onboarding.
 | 0 | **Phase 1 delegation mechanism** | how the laptop agent hands work to `coder`: subagent/skill running a headless agent against the gateway vs `ask_local_model` MCP tool (§5.14); informed by #9 |
 | 1 | Package access for workers (phase 2) | corporate artifact proxy (if available) · caching proxy on Mac A · allow-listed public registries |
 | 2 | Gateway product | LiteLLM (baseline) vs agentgateway — decided by gateway contract test in M2 |
-| 3 | Initial model(s) | demo's Qwen coder (MLX) as `coder`; second model? |
+| 3 | Initial model(s) | candidates: Qwen3.8-Flash-Next (best independent coding scores; Qwen Community License → sign-off) and Qwen4-35B-A3B (Apache-2.0, faster, fewer hallucinations, released 2026-12-03). Evaluate one at a time on Mac A; decide with the eval harness |
 | 4 | Worker VM runtime | Apple `container` vs Virtualization.framework runner |
 | 5 | Policy / dispatch service language | e.g. Python or Go |
 | 6 | Commit signing / branch rules | do target repos require signed commits or verified authors? affects worker commit authorship |

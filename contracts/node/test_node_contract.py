@@ -73,5 +73,12 @@ class NodeContract(unittest.TestCase):
         self.assertIn("path", args)
 
 
+    def test_metrics(self):
+        root = BASE[: -len("/v1")] if BASE.endswith("/v1") else BASE
+        with urllib.request.urlopen(root + "/metrics", timeout=TIMEOUT) as r:
+            body = r.read().decode()
+        self.assertIn("# TYPE", body)
+
+
 if __name__ == "__main__":
     unittest.main()

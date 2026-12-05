@@ -6,6 +6,7 @@ Exit code 1 when any error is found. Warnings never fail the check.
 Requires Python 3.11+ (tomllib) or the `tomli` package.
 """
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -60,8 +61,6 @@ def validate(inv: Dict) -> Tuple[List[str], List[str]]:
         if sum(disk.values()) > node.get("disk_available_gb", 0):
             errors.append(f"node {node_name}: disk budget {sum(disk.values())} GB "
                           f"exceeds {node.get('disk_available_gb')} GB available")
-        if node.get("admin_user", "CHANGEME") == "CHANGEME":
-            warnings.append(f"node {node_name}: admin_user is not set")
 
     # --- models: shape and pinning
     alias_owner: Dict[str, str] = {}
@@ -96,6 +95,17 @@ def validate(inv: Dict) -> Tuple[List[str], List[str]]:
         for k in ("source", "engine_model_id"):
             if "CHANGEME" in str(m[k]):
                 errors.append(f"{where}: {k} is a placeholder")
+        if not m.get("license"):
+            errors.append(f"{where}: license missing (record it; non-Apache/MIT licences need sign-off)")
+        if m["format"] == "gguf":
+            if not m.get("include"):
+                errors.append(f"{where}: gguf models must list their files in `include` (repos hold several quantizations)")
+            if not m.get("model_file"):
+                errors.append(f"{where}: gguf models need `model_file` (the file the engine loads)")
+            for k in ("model_file", "draft_file"):
+                f = m.get(k)
+                if f and not any(fnmatch.fnmatchcase(f, p) for p in m.get("include", [])):
+                    errors.append(f"{where}: {k} '{f}' is not covered by `include`")
         for alias in m["aliases"]:
             if alias in alias_owner:
                 errors.append(f"{where}: alias '{alias}' already used by {alias_owner[alias]}")
