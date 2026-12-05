@@ -63,9 +63,11 @@ in
     # Right after the service account is created and before launchd loads the jobs: a job whose log
     # file cannot be opened fails to spawn (EX_CONFIG), and one-shot jobs (model-fetch) never retry.
     # The log dir is world-traversable so provision.sh can follow progress without root.
+    # Not recursive: the services create their contents as the service account, and the state dir is
+    # also its home, where macOS adds protected Library/ folders that even root cannot traverse.
     system.activationScripts.users.text = lib.mkAfter ''
       mkdir -p ${config.platform.stateDir}/{events,prometheus,grafana,models,hf-home} ${config.platform.logDir}
-      chown -R ${svcUser}:${svcUser} ${config.platform.stateDir} ${config.platform.logDir}
+      chown ${svcUser}:${svcUser} ${config.platform.stateDir} ${config.platform.stateDir}/{events,prometheus,grafana,models,hf-home} ${config.platform.logDir}
       chmod 0755 ${config.platform.logDir}
     '';
   };
