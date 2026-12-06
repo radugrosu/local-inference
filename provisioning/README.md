@@ -27,6 +27,8 @@ declares (for Nix: `nix/sources.nix`). Changes elsewhere in the repo never affec
 - service account `_aiplatform` (no shell, no login); state in `/var/lib/aiplatform`, logs in
   `/var/log/aiplatform`, both owned by it
 - weekly Nix/package garbage collection, or the approach's equivalent
+- logs in `/var/log/aiplatform` rotated by size (compressed, bounded count) without restarting
+  services: the engine would have to reload its model
 - nothing runs as, or depends on, a personal account
 
 **Services (all bound to 127.0.0.1, started at boot, restarted on failure)**

@@ -9,5 +9,6 @@
     ../../modules/darwin/policy-service.nix
     ../../modules/darwin/gateway-litellm.nix
     ../../modules/darwin/telemetry.nix
+    ../../modules/darwin/log-rotate.nix
   ];
 }
