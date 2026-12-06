@@ -1,19 +1,27 @@
-// Tailnet policy intent for the POC (SPEC.md §5.10). Applied in the Tailscale admin console
+// Tailnet policy for the POC (SPEC.md §5.10). Applied in the Tailscale admin console > Access controls
 // (or via GitOps later); later generated from inventory/. Keep it default-deny.
+//
+// Admin console settings this relies on (not expressible here):
+// - DNS: MagicDNS on; HTTPS certificates on (`tailscale serve` needs both).
+// - Keys: Mac A joins with a single-use, pre-approved auth key tagged tag:ai-node, created by a
+//   member of group:ai-platform-admins (provision.sh asks for it). Tagged nodes do not expire.
+//
+// Group members are Tailscale login names, the same as in inventory/teams.toml (policy service).
 {
   "groups": {
-    "group:pilot": [],                // pilot engineers (Tailscale logins)
-    "group:ai-platform-admins": []
+    "group:pilot": [],                // pilot engineers
+    "group:ai-platform-admins": []    // operate Mac A, own tag:ai-node
   },
   "tagOwners": {
     "tag:ai-node": ["group:ai-platform-admins"]
   },
   "acls": [
-    // Engineers: gateway (443) and Grafana (8443) on inference nodes, nothing else.
-    { "action": "accept", "src": ["group:pilot"], "dst": ["tag:ai-node:443", "tag:ai-node:8443"] }
+    // Gateway (443) and Grafana (8443) on inference nodes, nothing else: the engine, Prometheus and
+    // the policy service listen on 127.0.0.1 only and are not published.
+    { "action": "accept", "src": ["group:pilot", "group:ai-platform-admins"], "dst": ["tag:ai-node:443", "tag:ai-node:8443"] }
   ],
   "ssh": [
-    // Admins only, with re-authentication.
+    // Admins only, with re-authentication. Needs `tailscale up --ssh` on the node (not enabled yet).
     { "action": "check", "src": ["group:ai-platform-admins"], "dst": ["tag:ai-node"], "users": ["autogroup:nonroot"] }
   ]
 }

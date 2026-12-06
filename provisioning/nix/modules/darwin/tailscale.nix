@@ -2,7 +2,7 @@
 # `serve` terminates HTTPS and adds verified identity headers (Tailscale-User-Login) that the
 # policy service and Grafana rely on. Services themselves listen on 127.0.0.1 only.
 # ACL intent lives in network/tailscale-policy.hujson.
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, node, nodeName, ... }:
 let
   launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.tailscale;
@@ -23,6 +23,16 @@ in
       type = lib.types.bool;
       default = true;
       description = "Run tailscaled from Nix. Set false if MDM installs the Tailscale app instead.";
+    };
+    hostname = lib.mkOption {
+      type = lib.types.str;
+      default = node.tailscale_hostname or nodeName;
+      description = "Name on the tailnet (inventory tailscale_hostname); provision.sh joins with it.";
+    };
+    tag = lib.mkOption {
+      type = lib.types.str;
+      default = node.tailscale_tag;
+      description = "ACL tag the node joins with (inventory tailscale_tag).";
     };
     cli = lib.mkOption {
       type = lib.types.str;

@@ -62,7 +62,8 @@ elevate() {  # $1 = what it is for
   sudo -v || die "sudo refused; re-run once you have administrator privileges"
 }
 unelevate() { sudo -k; }
-trap unelevate EXIT
+TS_KEY_FILE=""
+trap 'unelevate; [ -z "$TS_KEY_FILE" ] || rm -f "$TS_KEY_FILE"' EXIT
 if [ "$DRY" = 0 ] && command -v PrivilegesCLI >/dev/null; then
   is_admin && info "admin: $(admin_status)" || info "not admin now: fine, the build runs without it; you'll be asked when root is needed"
 fi
@@ -105,6 +106,9 @@ if [ "$MODE" = all ]; then
 fi
 [ "$DRY" = 1 ] && [ ! -x "$NIX" ] && { info "(dry run, no Nix: stopping here)"; exit 0; }
 PY="$("$NIX" build --no-link --print-out-paths --inputs-from "$FLAKE" nixpkgs#python3 2>/dev/null)/bin/python3"
+tsopt() { "$NIX" eval --raw "$FLAKE#darwinConfigurations.$NODE.config.platform.tailscale.$1" 2>/dev/null || true; }
+TS=$(tsopt cli); TS_HOST=$(tsopt hostname); TS_TAG=$(tsopt tag)
+ts_joined() { [ -x "$TS" ] && "$TS" status >/dev/null 2>&1; }
 
 # ------------------------------------------------------------------ checks + deploy
 if [ "$MODE" = all ]; then
@@ -119,6 +123,22 @@ if [ "$MODE" = all ]; then
   info "models: $models"
   if [ "$YES" = 0 ] && [ "$DRY" = 0 ]; then
     read -r -p "   Deploy $NODE onto this machine? [y/N] " ans; [ "$ans" = y ] || die "aborted"
+  fi
+  # Tailnet: joined once, with a single-use auth key tagged for the node. Asked for now, not in the
+  # middle of the elevated step. The key goes to a 0600 temp file (never on a command line) and is
+  # deleted right after use or on exit.
+  if [ -n "$TS" ] && ! ts_joined; then
+    if [ "$YES" = 0 ] && [ "$DRY" = 0 ] && [ -t 0 ]; then
+      info "not on the tailnet yet: paste a single-use, pre-approved auth key tagged $TS_TAG"
+      info "(Tailscale admin console > Settings > Keys), or press Enter to skip joining for now"
+      read -r -s -p "   Tailscale auth key: " key; echo
+      if [ -n "$key" ]; then
+        TS_KEY_FILE=$(mktemp); chmod 600 "$TS_KEY_FILE"; printf '%s' "$key" > "$TS_KEY_FILE"
+      fi
+      unset key
+    else
+      info "not on the tailnet; run without --yes to join"
+    fi
   fi
   # Build as yourself (the Nix daemon does the work; no root, however long it takes), then activate
   # the finished build with root, which is short.
@@ -142,6 +162,23 @@ if [ "$MODE" = all ]; then
       sudo launchctl bootstrap system /Library/LaunchDaemons/org.nixos.model-fetch.plist \
         || info "could not start model-fetch"
     fi
+    if [ -n "$TS_KEY_FILE" ]; then
+      info "+ joining the tailnet as $TS_HOST ($TS_TAG)"
+      sudo "$TS" up --auth-key="file:$TS_KEY_FILE" --hostname="$TS_HOST" --advertise-tags="$TS_TAG" \
+        --accept-dns=false || info "tailscale up failed; re-run to retry with a new key"
+      rm -f "$TS_KEY_FILE"; TS_KEY_FILE=""
+    fi
+    # The one-shot `tailscale serve` jobs fail while the node is logged out; once it is in, re-run
+    # those that have not succeeded (serve --bg persists its config in tailscaled).
+    if ts_joined; then
+      for j in tailscale-serve-gateway tailscale-serve-grafana; do
+        if ! launchctl print "system/org.nixos.$j" 2>/dev/null | grep -q 'last exit code = 0'; then
+          sudo launchctl bootout "system/org.nixos.$j" 2>/dev/null || true
+          sudo launchctl bootstrap system "/Library/LaunchDaemons/org.nixos.$j.plist" \
+            || info "could not start $j"
+        fi
+      done
+    fi
     unelevate
   fi
 fi
@@ -151,6 +188,14 @@ fi
 step "verify"
 launchctl print system 2>/dev/null | grep org.nixos > "$OUT/launchd.txt" || true
 info "$(wc -l < "$OUT/launchd.txt" | tr -d ' ') platform jobs loaded"
+if ts_joined; then
+  "$TS" status --json 2>/dev/null | py -c 'import json,sys; s=json.load(sys.stdin)["Self"]; print(s.get("DNSName","").rstrip("."), ",".join(s.get("Tags") or []))' \
+    > "$OUT/tailnet.txt" 2>&1 || true
+  "$TS" serve status >> "$OUT/tailnet.txt" 2>&1 || true
+  info "tailnet: $(head -1 "$OUT/tailnet.txt")   (serve config in tailnet.txt)"
+else
+  info "tailnet: not joined"
+fi
 ENDPOINTS=$("$NIX" eval --json "$FLAKE#darwinConfigurations.$NODE.config.platform.engine.endpoints" 2>/dev/null)
 EPS=$(echo "$ENDPOINTS" | py -c 'import json,sys; [print(k, v["port"], v["id"]) for k,v in json.load(sys.stdin).items()]')
 [ -n "$EPS" ] || info "no active models on $NODE"

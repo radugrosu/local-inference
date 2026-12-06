@@ -37,8 +37,22 @@ Which model is served comes from the registry: `qwen3.8-flash-next-q6k` (alias `
 To switch to Qwen4: set Flash-Next to `draft` and Qwen4 to `active`, commit and push, then re-run
 the command on Mac A.
 
-Not covered yet: the gateway on port 4000 needs a pilot team member in `inventory/teams.toml` and
-Tailscale.
+## Tailnet (once)
+Mac A appears on the tailnet as `gw` (inventory `tailscale_hostname`), tagged `tag:ai-node`.
+1. Admin console (a member of `group:ai-platform-admins`): paste `network/tailscale-policy.hujson`
+   into Access controls with real logins in both groups; DNS: MagicDNS and HTTPS certificates on;
+   Settings > Keys: generate a single-use, pre-approved auth key with tag `tag:ai-node`.
+2. Add the same pilot logins to `inventory/teams.toml` (the policy service allows only members),
+   commit and push.
+3. On Mac A: `provisioning/nix/provision.sh`. It asks for the key before building (input hidden,
+   Enter skips), joins after activation (`--hostname=gw --advertise-tags=tag:ai-node
+   --accept-dns=false`: Mac A keeps its own DNS), then starts `tailscale serve` (443 → gateway,
+   8443 → Grafana). `verify` writes the tailnet name and serve config to `tailnet.txt`.
+4. From a pilot laptop on the tailnet:
+   `curl -s https://gw.<tailnet>.ts.net/v1/models` lists `coder`; a chat request answers;
+   `curl -s https://gw.<tailnet>.ts.net/model/info` is refused (401: admin routes need the master key);
+   `https://gw.<tailnet>.ts.net:8443` opens Grafana as that user (Viewer).
+   Also check the laptop next to Akamai ETP / Zscaler, on and off MaerskNet (SPEC §14 #12).
 
 ## When something fails
 - Model download or verification: `/var/log/aiplatform/model-fetch.log`; retry with
