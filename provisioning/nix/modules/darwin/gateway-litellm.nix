@@ -2,6 +2,7 @@
 # active registry entries on this node and points at the local engine. No premium providers, ever.
 { config, lib, pkgs, sources, ... }:
 let
+  launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.gateway;
   engine = config.platform.engine;
 
@@ -83,13 +84,12 @@ in
   '';
 
   config.launchd.daemons.gateway.serviceConfig = {
-    ProgramArguments = [
+    ProgramArguments = launchdLib.waitForNix { cwd = "${workdir}"; } [
       "${start}"
       "--config" "${workdir}/config.yaml"
       "--host" "127.0.0.1"
       "--port" (toString cfg.port)
     ];
-    WorkingDirectory = "${workdir}";
     EnvironmentVariables = {
       PYTHONPATH = "${workdir}";
       HOME = config.platform.stateDir;

@@ -26,7 +26,7 @@ in
 
     # Weekly garbage collection (nix.gc is unavailable when nix.enable = false).
     launchd.daemons.nix-gc.serviceConfig = {
-      ProgramArguments = [
+      ProgramArguments = (import ../../lib/launchd.nix).waitForNix { } [
         "/nix/var/nix/profiles/default/bin/nix-collect-garbage" "--delete-older-than" "14d"
       ];
       StartCalendarInterval = [ { Weekday = 0; Hour = 3; Minute = 0; } ];

@@ -4,6 +4,7 @@
 # (OTel count/sum connectors or a small aggregator).
 { config, lib, pkgs, ... }:
 let
+  launchdLib = import ../../lib/launchd.nix;
   state = config.platform.stateDir;
   logs = config.platform.logDir;
   otelPort = config.platform.otel.httpPort;
@@ -75,7 +76,7 @@ let
 
   daemon = name: args: {
     serviceConfig = {
-      ProgramArguments = args;
+      ProgramArguments = launchdLib.waitForNix { } args;
       UserName = config.platform.serviceUser;
       RunAtLoad = true;
       KeepAlive = true;

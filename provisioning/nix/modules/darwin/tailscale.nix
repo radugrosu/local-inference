@@ -4,10 +4,11 @@
 # ACL intent lives in network/tailscale-policy.hujson.
 { config, lib, pkgs, ... }:
 let
+  launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.tailscale;
   serveDaemon = httpsPort: localPort: {
     serviceConfig = {
-      ProgramArguments = [
+      ProgramArguments = launchdLib.waitForNix { } [
         cfg.cli "serve" "--bg" "--https=${toString httpsPort}" "http://127.0.0.1:${toString localPort}"
       ];
       RunAtLoad = true;

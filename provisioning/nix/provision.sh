@@ -134,9 +134,14 @@ if [ "$MODE" = all ]; then
     sudo "$DR" switch --flake "$FLAKE#$NODE" 2>&1 | tee "$OUT/deploy.log" \
       || die "activation failed, see ${OUT#$REPO/}/deploy.log"
     # nix-darwin reloads a job only when its plist changed, so a one-shot model-fetch that failed
-    # (or was interrupted) would stay failed. It skips verified models; without -k a running
-    # download is left alone.
-    sudo launchctl kickstart system/org.nixos.model-fetch || info "could not start model-fetch"
+    # (or was interrupted) would stay failed. Reload it unless it is running: RunAtLoad runs it,
+    # and it skips verified models. Not `kickstart`: on a job stuck in "spawn failed" it blocks.
+    mf=system/org.nixos.model-fetch
+    if ! launchctl print "$mf" 2>/dev/null | grep -q 'state = running'; then
+      sudo launchctl bootout "$mf" 2>/dev/null || true
+      sudo launchctl bootstrap system /Library/LaunchDaemons/org.nixos.model-fetch.plist \
+        || info "could not start model-fetch"
+    fi
     unelevate
   fi
 fi

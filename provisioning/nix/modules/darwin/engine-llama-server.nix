@@ -48,7 +48,7 @@ let
       serviceConfig = {
         # Wait for the verified download, then become llama-server ($0 = name, $@ = args).
         ProgramArguments = [
-          "/bin/sh" "-c" ''until [ -f ${stamp} ]; do sleep 30; done; exec "$@"'' "llama-server"
+          "/bin/sh" "-c" ''/bin/wait4path /nix/store && until [ -f ${stamp} ]; do sleep 30; done; exec "$@"'' "llama-server"
         ] ++ serverArgs name m;
         UserName = config.platform.serviceUser;
         EnvironmentVariables.HOME = config.platform.stateDir;

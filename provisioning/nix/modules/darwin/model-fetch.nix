@@ -4,6 +4,7 @@
 # registry change changes the job, nix-darwin reloads it, and RunAtLoad fetches what is new.
 { config, lib, pkgs, inventory, sources, nodeName, ... }:
 let
+  launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.models;
   inventoryJson = pkgs.writeText "inventory.json" (builtins.toJSON inventory);
 in
@@ -15,7 +16,7 @@ in
   };
 
   config.launchd.daemons.model-fetch.serviceConfig = {
-    ProgramArguments = [
+    ProgramArguments = launchdLib.waitForNix { } [
       "${pkgs.python3}/bin/python3" "-m" "model_fetch.fetch"
       "--inventory" "${inventoryJson}"
       "--node" nodeName

@@ -1,6 +1,7 @@
 # Policy service (SPEC.md §5.5): allow/deny + attribution tags, called inline by the gateway.
 { config, lib, pkgs, inventory, sources, nodeName, ... }:
 let
+  launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.policy;
   src = sources.policyService;
   inventoryJson = pkgs.writeText "inventory.json" (builtins.toJSON inventory);
@@ -9,8 +10,9 @@ in
   options.platform.policy.port = lib.mkOption { type = lib.types.port; default = 4010; };
 
   config.launchd.daemons.policy-service.serviceConfig = {
-    ProgramArguments = [ "${pkgs.python3}/bin/python3" "-m" "policy_service.server" ];
-    WorkingDirectory = "${src}";
+    ProgramArguments = launchdLib.waitForNix { cwd = "${src}"; } [
+      "${pkgs.python3}/bin/python3" "-m" "policy_service.server"
+    ];
     EnvironmentVariables = {
       PYTHONPATH = "${src}";
       INVENTORY_JSON = "${inventoryJson}";
