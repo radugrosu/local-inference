@@ -28,13 +28,30 @@ let
       turn_off_message_logging = true; # never pass prompt/completion content to callbacks
       drop_params = true;
     };
+    # Model API by Tailscale identity, every other route by master key (platform_auth.py).
+    general_settings = {
+      master_key = "os.environ/LITELLM_MASTER_KEY";
+      custom_auth = "platform_auth.user_api_key_auth";
+    };
   };
 
   adapterDir = sources.gatewayAdapter;
   workdir = pkgs.runCommand "litellm-workdir" { } ''
     mkdir -p $out
     cp ${pkgs.writeText "config.yaml" (builtins.toJSON litellmConfig)} $out/config.yaml
-    cp ${adapterDir}/platform_hooks.py ${adapterDir}/platform_events.py $out/
+    cp ${adapterDir}/platform_auth.py ${adapterDir}/platform_hooks.py ${adapterDir}/platform_events.py $out/
+  '';
+
+  # The master key never enters the Nix store (world-readable): it is generated on the node, once,
+  # into a file only the service account can read, and handed to LiteLLM through the environment
+  # (launchd cannot read env files, hence the wrapper).
+  secretsDir = "${config.platform.stateDir}/secrets";
+  masterKeyFile = "${secretsDir}/litellm-master-key";
+  start = pkgs.writeShellScript "gateway-start" ''
+    set -eu
+    LITELLM_MASTER_KEY="$(cat ${masterKeyFile})"
+    export LITELLM_MASTER_KEY
+    exec ${cfg.python}/bin/python3 -m litellm.proxy.proxy_cli "$@"
   '';
 in
 {
@@ -51,9 +68,23 @@ in
     };
   };
 
+  # After the service account exists, before launchd starts the gateway. Kept across deploys;
+  # to rotate: delete the file and redeploy.
+  config.system.activationScripts.users.text = lib.mkAfter ''
+    mkdir -p ${secretsDir}
+    chown ${config.platform.serviceUser}:${config.platform.serviceUser} ${secretsDir}
+    chmod 0700 ${secretsDir}
+    if [ ! -s ${masterKeyFile} ]; then
+      echo "generating the gateway master key..." >&2
+      (umask 077; printf 'sk-%s\n' "$(${pkgs.openssl}/bin/openssl rand -hex 32)" > ${masterKeyFile})
+    fi
+    chown ${config.platform.serviceUser}:${config.platform.serviceUser} ${masterKeyFile}
+    chmod 0400 ${masterKeyFile}
+  '';
+
   config.launchd.daemons.gateway.serviceConfig = {
     ProgramArguments = [
-      "${cfg.python}/bin/python3" "-m" "litellm.proxy.proxy_cli"
+      "${start}"
       "--config" "${workdir}/config.yaml"
       "--host" "127.0.0.1"
       "--port" (toString cfg.port)

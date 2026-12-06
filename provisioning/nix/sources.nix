@@ -24,6 +24,7 @@ in
   gatewayAdapter = fs.toSource {
     root = repo + "/services/gateway-adapter/litellm";
     fileset = fs.unions [
+      (repo + "/services/gateway-adapter/litellm/platform_auth.py")
       (repo + "/services/gateway-adapter/litellm/platform_hooks.py")
       (repo + "/services/gateway-adapter/litellm/platform_events.py")
     ];
