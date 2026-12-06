@@ -3,10 +3,11 @@
 Loaded by LiteLLM via `general_settings.custom_auth: platform_auth.user_api_key_auth`. LiteLLM calls
 it for every request and its answer is final (no other key check runs after it).
 
-- Model API routes (chat/completions, completions, embeddings, models, Anthropic messages) are
-  allowed without a key when the request carries the Tailscale-User-Login header that
-  `tailscale serve` adds. Whether that user may use that model is the policy service's decision
-  (platform_hooks pre-call), not this module's.
+- Model API routes (chat/completions, completions, embeddings, models, Anthropic messages and
+  token counting) need no key but the Tailscale-User-Login header that `tailscale serve` adds, and
+  that login must be a team member (policy service /v1/member; unreachable -> 503, fail closed).
+  This covers routes the pre-call hook does not see (model listing, token counting). Whether the
+  member may use the requested model is decided per call by the policy service (platform_hooks).
 - Every other route (key/user/team/model management, config, UI, spend, ...) needs the master key
   as `Authorization: Bearer <key>`. Nobody needs it day to day: models and settings come from Nix.
 - Liveness probes are open; they reveal nothing.
@@ -18,6 +19,7 @@ set the header; acceptable in phase 1 (only trusted services on the host), not i
 import hmac
 import os
 
+import httpx
 from fastapi import HTTPException, Request
 from litellm.proxy._types import LitellmUserRoles, UserAPIKeyAuth
 
@@ -30,6 +32,8 @@ MODEL_API_ROUTES = frozenset({
 })
 OPEN_ROUTES = frozenset({"/health/liveliness", "/health/liveness"})
 IDENTITY_HEADER = "tailscale-user-login"
+POLICY_MEMBER_URL = os.environ.get("POLICY_URL", "http://127.0.0.1:4010/v1/decide").rsplit("/", 1)[0] + "/member"
+_client = httpx.AsyncClient(timeout=2.0)
 
 
 def _is_master_key(api_key: str | None) -> bool:
@@ -45,7 +49,15 @@ async def user_api_key_auth(request: Request, api_key: str) -> UserAPIKeyAuth:
         return UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER_VIEW_ONLY)
     if route in MODEL_API_ROUTES:
         login = request.headers.get(IDENTITY_HEADER, "").strip()
-        if login:
-            return UserAPIKeyAuth(user_id=login, user_role=LitellmUserRoles.INTERNAL_USER)
-        raise HTTPException(status_code=401, detail="no identity: call the gateway through the tailnet")
+        if not login:
+            raise HTTPException(status_code=401, detail="no identity: call the gateway through the tailnet")
+        try:
+            resp = await _client.post(POLICY_MEMBER_URL, json={"login": login})
+            resp.raise_for_status()
+            membership = resp.json()
+        except Exception:
+            raise HTTPException(status_code=503, detail="policy service unavailable")
+        if not membership.get("allow"):
+            raise HTTPException(status_code=403, detail=membership.get("reason", "denied"))
+        return UserAPIKeyAuth(user_id=login, user_role=LitellmUserRoles.INTERNAL_USER)
     raise HTTPException(status_code=401, detail="this route needs the gateway master key")

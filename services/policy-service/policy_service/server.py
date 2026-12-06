@@ -2,6 +2,7 @@
 
     POST /v1/decide   {"login": "...", "alias": "coder", "repo": "...", "task_class": "..."}
                       -> {"allow": true, "reason": "", "tags": {...}}
+    POST /v1/member   {"login": "..."} -> {"allow": true, "reason": "", "tags": {"user", "team"}}
     GET  /healthz
 
 Env: INVENTORY_JSON (path), POLICY_NODE (default mac-a), POLICY_HOST (127.0.0.1), POLICY_PORT (4010)
@@ -30,12 +31,15 @@ def make_handler(policy: Policy):
                 self._send(404, {"error": "not found"})
 
         def do_POST(self):  # noqa: N802
-            if self.path != "/v1/decide":
+            if self.path not in ("/v1/decide", "/v1/member"):
                 self._send(404, {"error": "not found"})
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/v1/member":
+                    self._send(200, policy.member(body.get("login")).to_dict())
+                    return
                 req = Request(
                     login=body.get("login"),
                     alias=str(body.get("alias", "")),

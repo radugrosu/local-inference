@@ -28,6 +28,14 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(d.tags["repo"], "org/r")
         self.assertEqual(d.tags["user"], "ana@example.com")
 
+    def test_member_check(self):
+        m = self.policy.member("ANA@example.com")
+        self.assertTrue(m.allow)
+        self.assertEqual(m.tags, {"user": "ana@example.com", "team": "pilot"})
+        self.assertFalse(self.policy.member("bob@example.com").allow)
+        self.assertFalse(self.policy.member(None).allow)
+        self.assertFalse(self.policy.member("").allow)
+
     def test_missing_identity_denied(self):
         d = self.policy.decide(Request(login=None, alias="coder"))
         self.assertFalse(d.allow)

@@ -40,6 +40,16 @@ class Policy:
             for alias in m.get("aliases", [])
         }
 
+    def member(self, login: Optional[str]) -> Decision:
+        """Team membership only: the gateway's first check on every model route, including those its
+        pre-call hook does not cover (model listing, token counting)."""
+        if not login:
+            return Decision(False, "no verified identity (request did not arrive via tailscale serve)")
+        team_name = self.members.get(login.lower())
+        if team_name is None:
+            return Decision(False, f"{login} is not a member of any team")
+        return Decision(True, tags={"user": login.lower(), "team": team_name})
+
     def decide(self, req: Request) -> Decision:
         if not req.login:
             return Decision(False, "no verified identity (request did not arrive via tailscale serve)")
