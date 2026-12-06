@@ -43,12 +43,33 @@ let
     ];
   });
 
+  # Plugins come from Nix, never downloaded at runtime. Grafana 13 no longer bundles the Prometheus
+  # data source and otherwise tries to install it from grafana.com into its (read-only) store path.
+  grafanaPlugins = pkgs.linkFarm "grafana-plugins" (map (p: { name = p.pname; path = p; }) [
+    pkgs.grafanaPlugins.prometheus
+  ]);
+
+  dashboardsDir = pkgs.runCommand "grafana-dashboards" { } ''
+    mkdir -p $out
+    cp ${pkgs.writeText "ai-node.json" (builtins.toJSON (import ./dashboards/ai-node.nix))} $out/ai-node.json
+  '';
+
   grafanaProvisioning = pkgs.runCommand "grafana-provisioning" { } ''
     mkdir -p $out/datasources $out/dashboards $out/plugins $out/alerting
     cp ${pkgs.writeText "prometheus.yaml" (builtins.toJSON {
       apiVersion = 1;
-      datasources = [ { name = "Prometheus"; type = "prometheus"; url = "http://127.0.0.1:9090"; isDefault = true; } ];
+      datasources = [ {
+        name = "Prometheus"; uid = "prometheus"; type = "prometheus";
+        url = "http://127.0.0.1:9090"; isDefault = true; editable = false;
+      } ];
     })} $out/datasources/prometheus.yaml
+    cp ${pkgs.writeText "platform.yaml" (builtins.toJSON {
+      apiVersion = 1;
+      providers = [ {
+        name = "platform"; type = "file"; disableDeletion = true; allowUiUpdates = false;
+        options.path = "${dashboardsDir}";
+      } ];
+    })} $out/dashboards/platform.yaml
   '';
 
   grafanaIni = pkgs.writeText "grafana.ini" ''
@@ -59,6 +80,16 @@ let
     data = ${state}/grafana
     logs = ${logs}
     provisioning = ${grafanaProvisioning}
+    plugins = ${grafanaPlugins}
+    [plugins]
+    preinstall_disabled = true
+    [log]
+    # Console only: launchd writes stdout to <logDir>/grafana.log and log-rotate rotates it. The
+    # default "console file" made Grafana write every line twice into that file and rotate it too.
+    mode = console
+    level = warn
+    # Empty search index (no user dashboards) -> a warning every ~45 s.
+    filters = search-manifest-watcher:error
     [auth]
     disable_login_form = true
     [auth.proxy]

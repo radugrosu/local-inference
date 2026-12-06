@@ -1,0 +1,118 @@
+# Grafana dashboard "AI node": engine and host metrics already in Prometheus (SPEC.md §5.11:
+# engine exporter + node exporter). Gateway/KPI panels come with event -> metric aggregation (M2).
+# Provisioned read-only; edit here, not in the UI.
+let
+  ds = { type = "prometheus"; uid = "prometheus"; };
+
+  # A time-series panel at grid position (x, y), 12 wide x 8 high unless given.
+  ts = { title, x, y, w ? 12, h ? 8, unit ? "short", description ? "", targets }: {
+    type = "timeseries";
+    inherit title description;
+    datasource = ds;
+    gridPos = { inherit x y w h; };
+    fieldConfig.defaults = { inherit unit; };
+    options.legend = { displayMode = "list"; placement = "bottom"; };
+    targets = builtins.genList (i:
+      let t = builtins.elemAt targets i; in {
+        datasource = ds;
+        refId = builtins.substring i 1 "ABCDEFGH";
+        expr = t.expr;
+        legendFormat = t.legend or "";
+      }) (builtins.length targets);
+  };
+
+  stat = { title, x, y, w ? 6, h ? 4, unit ? "short", expr, legend ? "", mappings ? [ ] }: {
+    type = "stat";
+    inherit title;
+    datasource = ds;
+    gridPos = { inherit x y w h; };
+    fieldConfig.defaults = { inherit unit mappings; };
+    options = { reduceOptions = { calcs = [ "lastNotNull" ]; }; colorMode = "value"; graphMode = "none"; };
+    targets = [ { datasource = ds; refId = "A"; inherit expr; legendFormat = legend; } ];
+  };
+
+  row = title: y: { type = "row"; inherit title; collapsed = false; gridPos = { x = 0; inherit y; w = 24; h = 1; }; panels = [ ]; };
+
+  upMapping = [ {
+    type = "value";
+    options = { "0" = { text = "DOWN"; color = "red"; }; "1" = { text = "UP"; color = "green"; }; };
+  } ];
+in
+{
+  uid = "ai-node";
+  title = "AI node";
+  tags = [ "platform" ];
+  editable = false;
+  schemaVersion = 39;
+  refresh = "30s";
+  time = { from = "now-6h"; to = "now"; };
+  panels = [
+    (row "Engine (llama-server, per model)" 0)
+    (stat { title = "Engine"; x = 0; y = 1; expr = ''up{job="llama-server"}''; legend = "{{model}}"; mappings = upMapping; })
+    (stat { title = "Requests in progress"; x = 6; y = 1; expr = "sum(llamacpp:requests_processing)"; })
+    (stat { title = "Requests waiting"; x = 12; y = 1; expr = "sum(llamacpp:requests_deferred)"; })
+    (stat { title = "Generated tokens (24 h)"; x = 18; y = 1; expr = "sum(increase(llamacpp:tokens_predicted_total[24h]))"; })
+    (ts {
+      title = "Generation throughput"; x = 0; y = 5; unit = "tokens/s";
+      description = "Tokens generated per second, averaged over 5 min (all requests together).";
+      targets = [ { expr = "rate(llamacpp:tokens_predicted_total[5m])"; legend = "{{model}}"; } ];
+    })
+    (ts {
+      title = "Prompt processing throughput"; x = 12; y = 5; unit = "tokens/s";
+      description = "Prompt tokens processed per second (excluding tokens reused from the cache).";
+      targets = [ { expr = "rate(llamacpp:prompt_tokens_total[5m])"; legend = "{{model}}"; } ];
+    })
+    (ts {
+      title = "Queue"; x = 0; y = 13;
+      description = "Requests being processed and requests waiting for a free slot.";
+      targets = [
+        { expr = "llamacpp:requests_processing"; legend = "processing {{model}}"; }
+        { expr = "llamacpp:requests_deferred"; legend = "waiting {{model}}"; }
+      ];
+    })
+    (ts {
+      title = "Prompt cache hit ratio"; x = 12; y = 13; unit = "percentunit";
+      description = "Share of prompt tokens reused from the KV cache (5 min).";
+      targets = [ {
+        expr = "rate(llamacpp:prompt_tokens_cached_total[5m]) / (rate(llamacpp:prompt_tokens_cached_total[5m]) + rate(llamacpp:prompt_tokens_total[5m]))";
+        legend = "{{model}}";
+      } ];
+    })
+
+    (row "Host" 21)
+    (stat { title = "CPU busy"; x = 0; y = 22; unit = "percentunit"; expr = ''1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))''; })
+    (stat { title = "Wired memory"; x = 6; y = 22; unit = "bytes"; expr = "node_memory_wired_bytes"; })
+    (stat { title = "Free disk (Data)"; x = 12; y = 22; unit = "bytes"; expr = ''node_filesystem_avail_bytes{mountpoint="/System/Volumes/Data"}''; })
+    (stat { title = "Swap used"; x = 18; y = 22; unit = "bytes"; expr = "node_memory_swap_used_bytes"; })
+    (ts {
+      title = "Memory"; x = 0; y = 26; unit = "bytes";
+      description = "Model weights are memory-mapped from disk and show as active/inactive; wired is memory pinned for the GPU and kernel (e.g. KV cache, compute buffers).";
+      targets = [
+        { expr = "node_memory_total_bytes"; legend = "total"; }
+        { expr = "node_memory_wired_bytes"; legend = "wired"; }
+        { expr = "node_memory_active_bytes"; legend = "active"; }
+        { expr = "node_memory_compressed_bytes"; legend = "compressed"; }
+        { expr = "node_memory_free_bytes"; legend = "free"; }
+      ];
+    })
+    (ts {
+      title = "CPU and load"; x = 12; y = 26;
+      targets = [
+        { expr = "node_load1"; legend = "load 1m"; }
+        { expr = "node_load5"; legend = "load 5m"; }
+        { expr = ''count(node_cpu_seconds_total{mode="idle"})''; legend = "cores"; }
+      ];
+    })
+    (ts {
+      title = "Disk free"; x = 0; y = 34; unit = "bytes";
+      targets = [ { expr = ''node_filesystem_avail_bytes{mountpoint=~"/System/Volumes/Data|/nix"}''; legend = "{{mountpoint}}"; } ];
+    })
+    (ts {
+      title = "Network"; x = 12; y = 34; unit = "Bps";
+      targets = [
+        { expr = ''sum(rate(node_network_receive_bytes_total{device!~"lo.*"}[5m]))''; legend = "in"; }
+        { expr = ''sum(rate(node_network_transmit_bytes_total{device!~"lo.*"}[5m]))''; legend = "out"; }
+      ];
+    })
+  ];
+}
