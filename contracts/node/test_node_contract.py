@@ -24,8 +24,10 @@ class NodeContract(unittest.TestCase):
         self.assertIn(MODEL, ids)
 
     def test_chat_completion(self):
+        # Room for reasoning models, which think (reasoning_content) before answering (content);
+        # with a small budget the thinking uses it all and content is empty.
         with _request("/chat/completions", {
-            "model": MODEL, "max_tokens": 20,
+            "model": MODEL, "max_tokens": 512,
             "messages": [{"role": "user", "content": "Reply with the single word: pong"}],
         }) as r:
             out = json.load(r)
