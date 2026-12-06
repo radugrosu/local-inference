@@ -58,6 +58,10 @@ let
     mkdir -p $out/datasources $out/dashboards $out/plugins $out/alerting
     cp ${pkgs.writeText "prometheus.yaml" (builtins.toJSON {
       apiVersion = 1;
+      # Delete and recreate at every start: Grafana cannot change the uid of an existing data
+      # source (an earlier config left one with a generated uid, and startup failed with "data
+      # source not found"). It is provisioned and read-only, so nothing is lost.
+      deleteDatasources = [ { name = "Prometheus"; orgId = 1; } ];
       datasources = [ {
         name = "Prometheus"; uid = "prometheus"; type = "prometheus";
         url = "http://127.0.0.1:9090"; isDefault = true; editable = false;
