@@ -17,7 +17,8 @@
   },
   "acls": [
     // Gateway (443) and Grafana (8443) on inference nodes, nothing else: the engine, Prometheus and
-    // the policy service listen on 127.0.0.1 only and are not published.
+    // the policy service listen on 127.0.0.1 only and are not published. Without the tailnet's HTTPS
+    // certificates (inventory tailscale_https = false) they are on 80 and 8080 instead.
     { "action": "accept", "src": ["group:pilot", "group:ai-platform-admins"], "dst": ["tag:ai-node:443", "tag:ai-node:8443"] }
   ],
   "ssh": [

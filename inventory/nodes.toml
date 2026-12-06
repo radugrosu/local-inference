@@ -7,6 +7,7 @@ tier = "M"
 memory_gb = 256
 disk_available_gb = 910
 tailscale_tag = "tag:ai-node"
+tailscale_https = false           # the maersk.com tailnet has no HTTPS certificates (admin setting): HTTP on 80/8080
 tailscale_hostname = "gw"         # clients call https://gw.<tailnet>.ts.net: a name we own, not the machine's
 phase = 1                        # 1 = models only, 2 = + worker VMs
 gpu_wired_limit_gb = 232         # macOS GPU memory cap (iogpu.wired_limit_mb); leave room for OS + services

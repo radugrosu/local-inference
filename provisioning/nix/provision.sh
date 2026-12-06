@@ -168,16 +168,15 @@ if [ "$MODE" = all ]; then
         --accept-dns=false || info "tailscale up failed; re-run to retry with a new key"
       rm -f "$TS_KEY_FILE"; TS_KEY_FILE=""
     fi
-    # The one-shot `tailscale serve` jobs fail while the node is logged out; once it is in, re-run
-    # those that have not succeeded (serve --bg persists its config in tailscaled).
+    # The one-shot `tailscale serve` job fails while the node is logged out; once it is in, re-run it
+    # unless its last run succeeded.
     if ts_joined; then
-      for j in tailscale-serve-gateway tailscale-serve-grafana; do
-        if ! launchctl print "system/org.nixos.$j" 2>/dev/null | grep -q 'last exit code = 0'; then
-          sudo launchctl bootout "system/org.nixos.$j" 2>/dev/null || true
-          sudo launchctl bootstrap system "/Library/LaunchDaemons/org.nixos.$j.plist" \
-            || info "could not start $j"
-        fi
-      done
+      j=tailscale-serve
+      if ! launchctl print "system/org.nixos.$j" 2>/dev/null | grep -q 'last exit code = 0'; then
+        sudo launchctl bootout "system/org.nixos.$j" 2>/dev/null || true
+        sudo launchctl bootstrap system "/Library/LaunchDaemons/org.nixos.$j.plist" \
+          || info "could not start $j"
+      fi
     fi
     unelevate
   fi

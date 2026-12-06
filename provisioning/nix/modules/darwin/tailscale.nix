@@ -1,21 +1,30 @@
 # Tailscale on the host + publishing services to the tailnet with `tailscale serve` (SPEC.md §5.10).
-# `serve` terminates HTTPS and adds verified identity headers (Tailscale-User-Login) that the
-# policy service and Grafana rely on. Services themselves listen on 127.0.0.1 only.
+# `serve` proxies tailnet requests to the local services and adds verified identity headers
+# (Tailscale-User-Login) that the gateway, policy service and Grafana rely on. Services themselves
+# listen on 127.0.0.1 only. HTTPS needs the tailnet's HTTPS certificates (an admin setting); without
+# them, plain HTTP over the tailnet (still WireGuard-encrypted end to end) on other ports.
 # ACL intent lives in network/tailscale-policy.hujson.
 { config, lib, pkgs, node, nodeName, ... }:
 let
   launchdLib = import ../../lib/launchd.nix;
   cfg = config.platform.tailscale;
-  serveDaemon = httpsPort: localPort: {
-    serviceConfig = {
-      ProgramArguments = launchdLib.waitForNix { } [
-        cfg.cli "serve" "--bg" "--https=${toString httpsPort}" "http://127.0.0.1:${toString localPort}"
-      ];
-      RunAtLoad = true;
-      StandardOutPath = "${config.platform.logDir}/tailscale-serve.log";
-      StandardErrorPath = "${config.platform.logDir}/tailscale-serve.log";
-    };
+  scheme = if cfg.https then "https" else "http";
+  # tailnet port -> local service
+  published = {
+    ${toString cfg.ports.gateway} = config.platform.gateway.port;
+    ${toString cfg.ports.grafana} = config.platform.grafana.port;
   };
+  # The whole serve config, applied every time: `serve --bg` persists in tailscaled, so without the
+  # reset a mode or port change would leave the old entries published. Fails while logged out;
+  # provision.sh re-runs it after joining.
+  serveScript = pkgs.writeShellScript "tailscale-serve" ''
+    set -eu
+    ${cfg.cli} serve reset
+    ${lib.concatStrings (lib.mapAttrsToList (tailnetPort: localPort: ''
+      ${cfg.cli} serve --bg --${scheme}=${tailnetPort} http://127.0.0.1:${toString localPort}
+    '') published)}
+    ${cfg.cli} serve status
+  '';
 in
 {
   options.platform.tailscale = {
@@ -34,6 +43,15 @@ in
       default = node.tailscale_tag;
       description = "ACL tag the node joins with (inventory tailscale_tag).";
     };
+    https = lib.mkOption {
+      type = lib.types.bool;
+      default = node.tailscale_https or true;
+      description = "Publish over HTTPS (needs the tailnet's HTTPS certificates) or plain HTTP.";
+    };
+    ports = {
+      gateway = lib.mkOption { type = lib.types.port; default = if cfg.https then 443 else 80; };
+      grafana = lib.mkOption { type = lib.types.port; default = if cfg.https then 8443 else 8080; };
+    };
     cli = lib.mkOption {
       type = lib.types.str;
       default = "${pkgs.tailscale}/bin/tailscale";
@@ -43,7 +61,11 @@ in
 
   config = {
     services.tailscale.enable = cfg.manageDaemon;
-    launchd.daemons.tailscale-serve-gateway = serveDaemon 443 config.platform.gateway.port;
-    launchd.daemons.tailscale-serve-grafana = serveDaemon 8443 config.platform.grafana.port;
+    launchd.daemons.tailscale-serve.serviceConfig = {
+      ProgramArguments = launchdLib.waitForNix { } [ "${serveScript}" ];
+      RunAtLoad = true;
+      StandardOutPath = "${config.platform.logDir}/tailscale-serve.log";
+      StandardErrorPath = "${config.platform.logDir}/tailscale-serve.log";
+    };
   };
 }
