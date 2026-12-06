@@ -10,9 +10,34 @@ let
   otelPort = config.platform.otel.httpPort;
   grafanaPort = config.platform.grafana.port;
 
+  # Gateway events -> Prometheus metrics (signal_to_metrics connector): request and token counts and
+  # latency histograms (p50/p95 via histogram_quantile), labelled by user, team, model, status and
+  # streaming. The connector emits deltas; delta_to_cumulative turns them into running totals.
+  isRequest = ''log.attributes["event.name"] == "platform.inference_request"'';
+  has = attr: ''${isRequest} and log.attributes["${attr}"] != nil'';
+  eventLabels = map (key: { inherit key; default_value = "none"; }) [
+    "platform.user" "platform.team" "platform.model_alias" "platform.status"
+  ] ++ [ { key = "platform.stream"; default_value = false; } ];
+  eventMetric = name: description: conditions: kind: {
+    inherit name description conditions;
+    attributes = eventLabels;
+  } // kind;
+  sumOf = attr: { sum.value = ''log.attributes["${attr}"]''; };
+  histogramOf = attr: buckets: { unit = "ms"; histogram = { value = ''log.attributes["${attr}"]''; inherit buckets; }; };
+  eventMetrics = [
+    (eventMetric "platform.requests" "Gateway requests" [ isRequest ] { sum.value = "1"; })
+    (eventMetric "platform.tokens.input" "Input tokens" [ (has "gen_ai.usage.input_tokens") ] (sumOf "gen_ai.usage.input_tokens"))
+    (eventMetric "platform.tokens.output" "Output tokens" [ (has "gen_ai.usage.output_tokens") ] (sumOf "gen_ai.usage.output_tokens"))
+    (eventMetric "platform.request.duration" "Request duration" [ (has "platform.duration_ms") ]
+      (histogramOf "platform.duration_ms" [ 250 500 1000 2500 5000 10000 30000 60000 120000 300000 ]))
+    (eventMetric "platform.ttft" "Time to first token (streamed requests)" [ (has "platform.ttft_ms") ]
+      (histogramOf "platform.ttft_ms" [ 100 250 500 1000 2000 5000 10000 30000 ]))
+  ];
+
   otelConfig = pkgs.writeText "otelcol.yaml" (builtins.toJSON {
     receivers.otlp.protocols.http.endpoint = "127.0.0.1:${toString otelPort}";
-    processors.batch = { };
+    connectors.signal_to_metrics.logs = eventMetrics;
+    processors = { batch = { }; delta_to_cumulative = { }; };
     exporters = {
       file = {
         path = "${state}/events/events.jsonl";
@@ -22,8 +47,12 @@ let
       prometheus.endpoint = "127.0.0.1:8889";
     };
     service.pipelines = {
-      logs = { receivers = [ "otlp" ]; processors = [ "batch" ]; exporters = [ "file" ]; };
-      metrics = { receivers = [ "otlp" ]; processors = [ "batch" ]; exporters = [ "prometheus" ]; };
+      logs = { receivers = [ "otlp" ]; processors = [ "batch" ]; exporters = [ "file" "signal_to_metrics" ]; };
+      metrics = {
+        receivers = [ "otlp" "signal_to_metrics" ];
+        processors = [ "delta_to_cumulative" "batch" ];
+        exporters = [ "prometheus" ];
+      };
     };
   });
 

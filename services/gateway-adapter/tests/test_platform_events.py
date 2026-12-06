@@ -29,6 +29,13 @@ class EventTest(unittest.TestCase):
         for k in ("gen_ai.usage.input_tokens", "platform.ttft_ms", "gen_ai.response.model"):
             self.assertNotIn(k, e)
 
+    def test_ttft_only_when_streamed(self):
+        self.assertEqual(self.make(stream=True)["platform.ttft_ms"], 400)
+        self.assertTrue(self.make(stream=True)["platform.stream"])
+        e = self.make(stream=False)
+        self.assertNotIn("platform.ttft_ms", e)
+        self.assertFalse(e["platform.stream"])
+
     def test_no_content_fields(self):
         for k in self.make():
             self.assertNotIn("prompt", k)

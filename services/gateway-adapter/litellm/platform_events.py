@@ -22,6 +22,7 @@ def inference_request_event(
     first_token_s: Optional[float],
     status: str,
     error_type: Optional[str] = None,
+    stream: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Flat event: OTel GenAI semantic-convention names + our platform.* attributes."""
     event: Dict[str, Any] = {
@@ -38,7 +39,10 @@ def inference_request_event(
         event["gen_ai.usage.input_tokens"] = int(input_tokens)
     if output_tokens is not None:
         event["gen_ai.usage.output_tokens"] = int(output_tokens)
-    if first_token_s is not None:
+    if stream is not None:
+        event["platform.stream"] = bool(stream)
+    # Time to first token exists only for streamed responses; for others it would equal the duration.
+    if first_token_s is not None and stream is not False:
         event["platform.ttft_ms"] = int(round((first_token_s - start_s) * 1000))
     if error_type:
         event["error.type"] = error_type

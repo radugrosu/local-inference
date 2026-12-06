@@ -75,6 +75,8 @@ class PlatformHooks(CustomLogger):
                 return  # denied before routing; the denial is visible in gateway logs
             usage = getattr(response_obj, "usage", None)
             exc = kwargs.get("exception")
+            # LiteLLM sets completion_start_time to the end time when nothing was streamed.
+            stream = bool(kwargs.get("stream"))
             event = inference_request_event(
                 tags=tags,
                 request_model=tags.get("model_alias", kwargs.get("model", "")),
@@ -83,9 +85,10 @@ class PlatformHooks(CustomLogger):
                 output_tokens=getattr(usage, "completion_tokens", None),
                 start_s=_ts(start_time),
                 end_s=_ts(end_time),
-                first_token_s=_ts(kwargs.get("completion_start_time")),
+                first_token_s=_ts(kwargs.get("completion_start_time")) if stream else None,
                 status=status,
                 error_type=type(exc).__name__ if exc is not None else None,
+                stream=stream,
             )
             await self._client.post(OTLP_LOGS_URL, json=to_otlp_logs(event))
         except Exception:
